@@ -1,5 +1,5 @@
 from decimal import Decimal
-
+from datetime import datetime
 from pydantic import BaseModel
 
 
@@ -32,6 +32,8 @@ class QuotationResponse(BaseModel):
     subtotal: Decimal
     tax: Decimal
     total: Decimal
+    created_by: str | None = None
+    created_at: datetime | None = None
 
 class AddQuotationItemRequest(BaseModel):
     description: str

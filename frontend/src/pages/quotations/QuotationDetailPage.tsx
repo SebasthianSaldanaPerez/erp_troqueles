@@ -69,6 +69,8 @@ import type {
   QuotationItem,
 } from "./types";
 
+import { formatDateTime } from "../../utils/formatDateTime";
+import { getUserDisplay } from "../../api/usersApi";
 
 
 export default function QuotationDetailPage() {
@@ -92,6 +94,11 @@ export default function QuotationDetailPage() {
 
   const [updatingStatus, setUpdatingStatus] =
     useState(false);
+
+  const [creator, setCreator] = useState<{
+    userId: string;
+    name: string | null;
+  } | null>(null);
 
   const [error, setError] =
     useState<string | null>(null);
@@ -200,6 +207,42 @@ export default function QuotationDetailPage() {
       active = false;
     };
   }, [quotation?.id, quotation?.status]);
+
+    useEffect(() => {
+    const userId = quotation?.created_by;
+
+    if (!userId) {
+      return;
+    }
+
+    let active = true;
+
+    getUserDisplay(userId)
+      .then((user) => {
+        if (!active) {
+          return;
+        }
+
+        setCreator({
+          userId,
+          name: user.name,
+        });
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+
+        setCreator({
+          userId,
+          name: null,
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [quotation?.created_by]);
 
   async function handleQuotationAction(
     action: () => Promise<void>,
@@ -598,23 +641,35 @@ export default function QuotationDetailPage() {
         >
           <InfoItem
             label="Cliente"
-            value={
-              customerName
-            }
+            value={customerName}
           />
 
           <InfoItem
             label="Moneda"
-            value={
-              quotation.currency
-            }
+            value={quotation.currency}
           />
 
           <InfoItem
             label="Impuesto"
             value={`${quotation.tax_rate}%`}
           />
-        </Box>
+
+          <InfoItem
+            label="Fecha de creación"
+            value={formatDateTime(quotation.created_at)}
+          />
+
+          <InfoItem
+            label="Creada por"
+            value={
+              !quotation.created_by
+                ? "No registrado"
+                : creator?.userId !== quotation.created_by
+                  ? "Consultando..."
+                  : creator.name ?? "Usuario no disponible"
+            }
+          />
+                  </Box>
       </Paper>
 
 

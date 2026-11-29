@@ -1,6 +1,6 @@
 from uuid import UUID
-
-from sqlalchemy import ForeignKey, Numeric, String
+from datetime import datetime
+from sqlalchemy import ForeignKey, Numeric, String, DateTime, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,6 +19,18 @@ class QuotationModel(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("customers.id"),
         nullable=False,
+    )
+
+    created_by: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        server_default=func.now(),
     )
 
     status: Mapped[str] = mapped_column(

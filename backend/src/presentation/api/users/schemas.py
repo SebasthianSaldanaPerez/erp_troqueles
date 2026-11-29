@@ -23,3 +23,7 @@ class UserResponse(BaseModel):
 
 class ChangeUserRoleRequest(BaseModel):
     role: UserRole
+
+class UserDisplayResponse(BaseModel):
+    id: str
+    name: str

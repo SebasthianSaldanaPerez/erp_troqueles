@@ -11,6 +11,7 @@ from src.presentation.api.users.schemas import (
     ChangeUserRoleRequest,
     CreateUserRequest,
     CreateUserResponse,
+    UserDisplayResponse,
     UserResponse,
 )
 from uuid import UUID
@@ -59,6 +60,7 @@ from src.users.infrastructure.argon2_password_hasher import (
 from src.users.infrastructure.sqlalchemy_user_repository import (
     SQLAlchemyUserRepository,
 )
+
 
 
 router = APIRouter(
@@ -297,3 +299,33 @@ def change_user_role(
     except Exception:
         db.rollback()
         raise
+
+@router.get(
+    "/{user_id}/display",
+    response_model=UserDisplayResponse,
+)
+def get_user_display(
+    user_id: UUID,
+    repository: SQLAlchemyUserRepository = Depends(
+        get_user_repository
+    ),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> UserDisplayResponse:
+    user = repository.get_by_id(user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found",
+        )
+
+    return UserDisplayResponse(
+        id=str(user.id),
+        name=user.name,
+    )

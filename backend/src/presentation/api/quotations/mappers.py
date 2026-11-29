@@ -28,4 +28,10 @@ def quotation_to_response(
         subtotal=quotation.subtotal.amount,
         tax=quotation.tax.amount,
         total=quotation.total.amount,
+        created_by=(
+            str(quotation.created_by)
+            if quotation.created_by is not None
+            else None
+        ),
+        created_at=quotation.created_at,
     )

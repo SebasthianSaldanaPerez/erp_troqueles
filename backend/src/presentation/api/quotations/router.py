@@ -136,9 +136,10 @@ def create_quotation(
     handler = CreateQuotationHandler(repository)
 
     command = CreateQuotationCommand(
-        customer_id=UUID(request.customer_id),
+        customer_id=request.customer_id,
         tax_rate=request.tax_rate,
         currency=request.currency,
+        user_id=current_user.id,
     )
 
     try:

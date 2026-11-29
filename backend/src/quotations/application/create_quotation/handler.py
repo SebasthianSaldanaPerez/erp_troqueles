@@ -9,16 +9,23 @@ from .command import CreateQuotationCommand
 
 class CreateQuotationHandler:
 
-    def __init__(self, repository: QuotationRepository):
+    def __init__(
+        self,
+        repository: QuotationRepository,
+    ):
         self._repository = repository
 
-    def execute(self, command: CreateQuotationCommand) -> UUID:
+    def execute(
+        self,
+        command: CreateQuotationCommand,
+    ) -> UUID:
         tax_rate = TaxRate(command.tax_rate)
 
         quotation = Quotation(
             customer_id=command.customer_id,
             tax_rate=tax_rate,
             currency=command.currency,
+            created_by=command.user_id,
         )
 
         self._repository.save(quotation)

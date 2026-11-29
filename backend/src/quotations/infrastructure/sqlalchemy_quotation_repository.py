@@ -35,6 +35,7 @@ class SQLAlchemyQuotationRepository(QuotationRepository):
                 status=quotation.status.value,
                 tax_rate=quotation.tax_rate.value,
                 currency=quotation.currency,
+                created_by=quotation.created_by,
             )
 
             model.items = [
@@ -131,4 +132,6 @@ class SQLAlchemyQuotationRepository(QuotationRepository):
             currency=model.currency,
             status=QuotationStatus(model.status),
             items=items,
+            created_by=model.created_by,
+            created_at=model.created_at,
         )

@@ -26,4 +26,6 @@ export type Quotation = {
   subtotal: string;
   tax: string;
   total: string;
+  created_by: string | null;
+  created_at: string | null;
 };

@@ -1,10 +1,10 @@
 from decimal import Decimal
 from uuid import UUID
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, Numeric, String
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from decimal import Decimal
 
 from src.infrastructure.database.base import Base
 
@@ -21,6 +21,18 @@ class OrderModel(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("customers.id"),
         nullable=False,
+    )
+
+    created_by: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        server_default=func.now(),
     )
 
     origin_quotation_id: Mapped[UUID | None] = mapped_column(
