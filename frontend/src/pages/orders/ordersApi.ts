@@ -18,6 +18,8 @@ export interface OrderDetail {
   currency: string;
   tax_rate: string;
   revision_number: number;
+  created_by: string | null;
+  created_at: string | null;
   items: OrderItem[];
   subtotal: string;
   tax: string;

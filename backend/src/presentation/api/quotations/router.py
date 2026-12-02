@@ -106,6 +106,29 @@ from src.quotations.application.update_quotation_item.command import (
 from src.quotations.application.update_quotation_item.handler import (
     UpdateQuotationItemHandler,
 )
+from src.presentation.api.dependencies import (
+    get_quotation_rejection_repository,
+)
+
+from src.presentation.api.quotations.schemas import (
+    RejectQuotationRequest,
+    QuotationRejectionResponse,
+)
+
+from src.quotations.infrastructure.sqlalchemy_quotation_rejection_repository import (
+    SQLAlchemyQuotationRejectionRepository,
+)
+
+from src.presentation.api.dependencies import (
+    get_quotation_cancellation_repository,
+)
+from src.presentation.api.quotations.schemas import (
+    CancelQuotationRequest,
+    QuotationCancellationResponse,
+)
+from src.quotations.infrastructure.sqlalchemy_quotation_cancellation_repository import (
+    SQLAlchemyQuotationCancellationRepository,
+)
 
 class QuotationOrderResponse(BaseModel):
     order_id: str | None
@@ -477,23 +500,32 @@ def accept_quotation(
 )
 def reject_quotation(
     quotation_id: UUID,
+    request: RejectQuotationRequest,
     db: Session = Depends(get_db),
     repository: SQLAlchemyQuotationRepository = Depends(
         get_quotation_repository
     ),
+    rejection_repository: SQLAlchemyQuotationRejectionRepository = Depends(
+        get_quotation_rejection_repository
+    ),
     current_user: User = Depends(
-    require_roles(
-        UserRole.ADMIN,
-        UserRole.OPERATOR,
-    )
-),
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+        )
+    ),
 ) -> None:
-    handler = RejectQuotationHandler(repository)
+    handler = RejectQuotationHandler(
+        repository=repository,
+        rejection_repository=rejection_repository,
+    )
 
     try:
         handler.execute(
             RejectQuotationCommand(
                 quotation_id=quotation_id,
+                reason=request.reason,
+                user_id=current_user.id,
             )
         )
 
@@ -519,15 +551,20 @@ def reject_quotation(
         db.rollback()
         raise
 
+
 @router.patch(
     "/{quotation_id}/cancel",
     status_code=204,
 )
 def cancel_quotation(
     quotation_id: UUID,
+    request: CancelQuotationRequest,
     db: Session = Depends(get_db),
     repository: SQLAlchemyQuotationRepository = Depends(
         get_quotation_repository
+    ),
+    cancellation_repository: SQLAlchemyQuotationCancellationRepository = Depends(
+        get_quotation_cancellation_repository
     ),
     current_user: User = Depends(
         require_roles(
@@ -536,12 +573,17 @@ def cancel_quotation(
         )
     ),
 ) -> None:
-    handler = CancelQuotationHandler(repository)
+    handler = CancelQuotationHandler(
+        repository=repository,
+        cancellation_repository=cancellation_repository,
+    )
 
     try:
         handler.execute(
             CancelQuotationCommand(
                 quotation_id=quotation_id,
+                reason=request.reason,
+                user_id=current_user.id,
             )
         )
 
@@ -562,6 +604,20 @@ def cancel_quotation(
             status_code=422,
             detail=str(error),
         ) from error
+
+    except IntegrityError as error:
+        db.rollback()
+
+        if (
+            "uq_quotation_cancellations_quotation_id"
+            in str(error.orig)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Quotation already cancelled",
+            ) from error
+
+        raise
 
     except Exception:
         db.rollback()
@@ -746,4 +802,90 @@ def get_quotation_order(
 
     return QuotationOrderResponse(
         order_id=str(order.id) if order else None
+    )
+
+@router.get(
+    "/{quotation_id}/rejections",
+    response_model=list[QuotationRejectionResponse],
+)
+def list_quotation_rejections(
+    quotation_id: UUID,
+    repository: SQLAlchemyQuotationRepository = Depends(
+        get_quotation_repository
+    ),
+    rejection_repository: SQLAlchemyQuotationRejectionRepository = Depends(
+        get_quotation_rejection_repository
+    ),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> list[QuotationRejectionResponse]:
+    quotation = repository.get_by_id(quotation_id)
+
+    if quotation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Quotation not found",
+        )
+
+    rejections = rejection_repository.list_by_quotation_id(
+        quotation_id
+    )
+
+    return [
+        QuotationRejectionResponse(
+            id=str(rejection.id),
+            quotation_id=str(rejection.quotation_id),
+            reason=rejection.reason,
+            rejected_by=str(rejection.rejected_by),
+            rejected_at=rejection.rejected_at,
+        )
+        for rejection in rejections
+    ]
+
+@router.get(
+    "/{quotation_id}/cancellation",
+    response_model=QuotationCancellationResponse | None,
+)
+def get_quotation_cancellation(
+    quotation_id: UUID,
+    repository: SQLAlchemyQuotationRepository = Depends(
+        get_quotation_repository
+    ),
+    cancellation_repository: SQLAlchemyQuotationCancellationRepository = Depends(
+        get_quotation_cancellation_repository
+    ),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> QuotationCancellationResponse | None:
+    quotation = repository.get_by_id(quotation_id)
+
+    if quotation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Quotation not found",
+        )
+
+    cancellation = cancellation_repository.get_by_quotation_id(
+        quotation_id
+    )
+
+    if cancellation is None:
+        return None
+
+    return QuotationCancellationResponse(
+        id=str(cancellation.id),
+        quotation_id=str(cancellation.quotation_id),
+        reason=cancellation.reason,
+        cancelled_by=str(cancellation.cancelled_by),
+        cancelled_at=cancellation.cancelled_at,
     )

@@ -23,6 +23,8 @@ class OrderResponse(BaseModel):
     currency: str
     tax_rate: Decimal
     revision_number: int
+    created_by: str | None = None
+    created_at: datetime | None = None
     items: list[OrderItemResponse]
     subtotal: Decimal
     tax: Decimal

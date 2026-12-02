@@ -20,6 +20,8 @@ import {
 
 import ArrowBackOutlined from "@mui/icons-material/ArrowBackOutlined";
 import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
+import { getUserDisplay } from "../../api/usersApi";
+import { formatDateTime } from "../../utils/formatDateTime";
 
 import {
   useNavigate,
@@ -67,6 +69,11 @@ export default function OrderDetailPage() {
  
   const { user } = useAuth();
 
+  const [creator, setCreator] = useState<{
+    userId: string;
+    name: string | null;
+  } | null>(null);
+
     const [selectedItem, setSelectedItem] =
     useState<OrderItem | null>(null);
 
@@ -86,67 +93,109 @@ export default function OrderDetailPage() {
         order?.status === "IN_PROGRESS");
 
   useEffect(() => {
-    let cancelled = false;
+  let cancelled = false;
 
-    async function loadOrder() {
-      if (!orderId) {
-        setError(
-          "No se proporcionó una orden válida.",
-        );
-        setLoading(false);
+  async function loadOrder() {
+    if (!orderId) {
+      setError(
+        "No se proporcionó una orden válida.",
+      );
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setCustomerError(false);
+    setCustomerName("");
+    setOrder(null);
+
+    try {
+      const data = await getOrder(orderId);
+
+      if (cancelled) {
         return;
       }
 
-      setLoading(true);
-      setError(null);
-      setCustomerError(false);
-      setCustomerName("");
-      setOrder(null);
+      setOrder(data);
 
       try {
-        const data = await getOrder(orderId);
+        const customer = await getCustomer(
+          data.customer_id,
+        );
 
-        if (cancelled) return;
-
-        setOrder(data);
-
-
-        try {
-          const customer = await getCustomer(
-            data.customer_id,
-          );
-
-          if (!cancelled) {
-            setCustomerName(customer.business_name);
-          }
-        } catch {
-          if (!cancelled) {
-            setCustomerError(true);
-          }
-        }
-
-      } catch (err) {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "No se pudo cargar la orden.",
+          setCustomerName(
+            customer.business_name,
           );
         }
-      } finally {
+      } catch {
         if (!cancelled) {
-          setLoading(false);
+          setCustomerError(true);
         }
       }
+    } catch (err) {
+      if (!cancelled) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo cargar la orden.",
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setLoading(false);
+      }
     }
+  }
 
-    loadOrder();
+  void loadOrder();
 
-    return () => {
-      cancelled = true;
-    };
-  }, [orderId]);
+  return () => {
+    cancelled = true;
+  };
+}, [orderId]);
 
+
+useEffect(() => {
+  const userId = order?.created_by;
+
+  if (!userId) {
+    setCreator(null);
+    return;
+  }
+
+  let active = true;
+
+  setCreator(null);
+
+  getUserDisplay(userId)
+    .then((user) => {
+      if (!active) {
+        return;
+      }
+
+      setCreator({
+        userId,
+        name: user.name,
+      });
+    })
+    .catch(() => {
+      if (!active) {
+        return;
+      }
+
+      setCreator({
+        userId,
+        name: null,
+      });
+    });
+
+  return () => {
+    active = false;
+  };
+
+}, [order?.created_by]);
 
   if (loading) {
     return (
@@ -181,6 +230,7 @@ export default function OrderDetailPage() {
       </Box>
     );
   }
+
 
   async function handleRevisionSaved() {
     if (!orderId) return;
@@ -312,6 +362,22 @@ export default function OrderDetailPage() {
           <InfoItem
             label="Estado de la orden"
             value={getOrderStatusLabel(order.status)}
+          />
+
+          <InfoItem
+            label="Generada por"
+            value={
+              !order.created_by
+                ? "No registrado"
+                : creator?.userId !== order.created_by
+                  ? "Consultando..."
+                  : creator.name ?? "Usuario no disponible"
+            }
+          />
+
+          <InfoItem
+            label="Fecha de creación"
+            value={formatDateTime(order.created_at)}
           />
         </Box>
       </Paper>

@@ -39,6 +39,7 @@ class SQLAlchemyOrderRepository(OrderRepository):
                 tax_rate=order.tax_rate.value,
                 currency=order.currency,
                 revision_number=order.revision_number,
+                created_by=order.created_by,
             )
 
             model.items = [
@@ -93,11 +94,19 @@ class SQLAlchemyOrderRepository(OrderRepository):
         self,
         quotation_id: UUID,
     ) -> Order | None:
-        stmt = select(OrderModel).where(
-            OrderModel.origin_quotation_id == quotation_id
+        statement = (
+            select(OrderModel)
+            .options(
+                selectinload(OrderModel.items)
+            )
+            .where(
+                OrderModel.origin_quotation_id == quotation_id
+            )
         )
 
-        model = self._session.scalar(stmt)
+        model = self._session.scalars(
+            statement
+        ).first()
 
         if model is None:
             return None
@@ -162,4 +171,6 @@ class SQLAlchemyOrderRepository(OrderRepository):
             billing_status=BillingStatus(model.billing_status),
             revision_number=model.revision_number,
             items=items,
+            created_by=model.created_by,
+            created_at=model.created_at,
         )

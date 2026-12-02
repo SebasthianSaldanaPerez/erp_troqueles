@@ -33,6 +33,12 @@ from src.documents.infrastructure.sqlalchemy_document_repository import (
 from src.users.infrastructure.sqlalchemy_user_repository import (
     SQLAlchemyUserRepository,
 )
+from src.quotations.infrastructure.sqlalchemy_quotation_rejection_repository import (
+    SQLAlchemyQuotationRejectionRepository,
+)
+from src.quotations.infrastructure.sqlalchemy_quotation_cancellation_repository import (
+    SQLAlchemyQuotationCancellationRepository,
+)
 
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
@@ -91,3 +97,13 @@ def get_user_repository(
     db: Session = Depends(get_db),
 ) -> SQLAlchemyUserRepository:
     return SQLAlchemyUserRepository(db)
+
+def get_quotation_rejection_repository(
+    db: Session = Depends(get_db),
+) -> SQLAlchemyQuotationRejectionRepository:
+    return SQLAlchemyQuotationRejectionRepository(db)
+
+def get_quotation_cancellation_repository(
+    db: Session = Depends(get_db),
+) -> SQLAlchemyQuotationCancellationRepository:
+    return SQLAlchemyQuotationCancellationRepository(db)

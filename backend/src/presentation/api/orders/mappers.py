@@ -19,6 +19,12 @@ def order_to_response(order: Order) -> OrderResponse:
         currency=order.currency,
         tax_rate=order.tax_rate.value,
         revision_number=order.revision_number,
+        created_by=(
+            str(order.created_by)
+            if order.created_by is not None
+            else None
+        ),
+        created_at=order.created_at,
         items=[
             OrderItemResponse(
                 id=str(item.id),

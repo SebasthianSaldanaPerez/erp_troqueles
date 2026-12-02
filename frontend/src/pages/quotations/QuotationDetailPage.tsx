@@ -71,7 +71,12 @@ import type {
 
 import { formatDateTime } from "../../utils/formatDateTime";
 import { getUserDisplay } from "../../api/usersApi";
+import RejectQuotationDialog from "./RejectQuotationDialog";
 
+import QuotationRejectionsSection from "./QuotationRejectionsSection";
+
+import CancelQuotationDialog from "./CancelQuotationDialog";
+import QuotationCancellationSection from "./QuotationCancellationSection";
 
 export default function QuotationDetailPage() {
   const navigate = useNavigate();
@@ -82,6 +87,20 @@ export default function QuotationDetailPage() {
   const { user } =
     useAuth();
 
+  const [
+    rejectDialogOpen,
+    setRejectDialogOpen,
+  ] = useState(false);
+
+  const [
+    rejectionsRefreshKey,
+    setRejectionsRefreshKey,
+  ] = useState(0);
+
+  const [
+    cancelDialogOpen,
+    setCancelDialogOpen,
+  ] = useState(false);
 
   const [quotation, setQuotation] =
     useState<Quotation | null>(null);
@@ -306,34 +325,77 @@ export default function QuotationDetailPage() {
   }
 
 
-  async function handleRejectQuotation() {
+  async function handleRejectQuotation(
+    reason: string,
+  ): Promise<void> {
     if (!quotation) {
-      return;
+      throw new Error(
+        "No se encontró la cotización.",
+      );
     }
 
-    await handleQuotationAction(
-      () =>
-        rejectQuotation(
-          quotation.id,
-        ),
-      "Cotización rechazada correctamente.",
-    );
-  }
+    setUpdatingStatus(true);
 
+    try {
+      await rejectQuotation(
+        quotation.id,
+        reason,
+      );
 
-  async function handleCancelQuotation() {
-    if (!quotation) {
-      return;
+      setQuotation((current) =>
+        current
+          ? {
+              ...current,
+              status: "REJECTED",
+            }
+          : current,
+      );
+
+      setRejectionsRefreshKey(
+        (value) => value + 1,
+      );
+
+      setSuccessMessage(
+        "Cotización rechazada correctamente.",
+      );
+    } finally {
+      setUpdatingStatus(false);
     }
-
-    await handleQuotationAction(
-      () =>
-        cancelQuotation(
-          quotation.id,
-        ),
-      "Cotización cancelada correctamente.",
-    );
   }
+
+  async function handleCancelQuotation(
+      reason: string,
+    ): Promise<void> {
+      if (!quotation) {
+        throw new Error(
+          "No se encontró la cotización.",
+        );
+      }
+
+      setUpdatingStatus(true);
+
+      try {
+        await cancelQuotation(
+          quotation.id,
+          reason,
+        );
+
+        setQuotation((current) =>
+          current
+            ? {
+                ...current,
+                status: "CANCELLED",
+              }
+            : current,
+        );
+
+        setSuccessMessage(
+          "Cotización cancelada correctamente.",
+        );
+      } finally {
+        setUpdatingStatus(false);
+      }
+    }
 
 
   async function handleReopenQuotation() {
@@ -539,9 +601,9 @@ export default function QuotationDetailPage() {
                   disabled={
                     updatingStatus
                   }
-                  onClick={
-                    handleRejectQuotation
-                  }
+                  onClick={() =>
+                  setRejectDialogOpen(true)
+                }
                 >
                   Rechazar
                 </Button>
@@ -552,8 +614,8 @@ export default function QuotationDetailPage() {
                   disabled={
                     updatingStatus
                   }
-                  onClick={
-                    handleCancelQuotation
+                  onClick={() =>
+                    setCancelDialogOpen(true)
                   }
                 >
                   Cancelar
@@ -936,6 +998,16 @@ export default function QuotationDetailPage() {
         </Box>
       </Paper>
 
+      {quotation.status === "CANCELLED" && (
+        <QuotationCancellationSection
+          quotationId={quotation.id}
+        />
+      )}
+
+      <QuotationRejectionsSection
+        quotationId={quotation.id}
+        refreshKey={rejectionsRefreshKey}
+      />
 
       <EditQuotationItemDialog
         open={
@@ -1002,6 +1074,20 @@ export default function QuotationDetailPage() {
         message={
           successMessage
         }
+      />
+      <RejectQuotationDialog
+        open={rejectDialogOpen}
+        onClose={() =>
+          setRejectDialogOpen(false)
+        }
+        onConfirm={handleRejectQuotation}
+      />
+      <CancelQuotationDialog
+        open={cancelDialogOpen}
+        onClose={() =>
+          setCancelDialogOpen(false)
+        }
+        onConfirm={handleCancelQuotation}
       />
     </Box>
   );

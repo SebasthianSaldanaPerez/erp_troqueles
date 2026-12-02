@@ -67,6 +67,7 @@ class ConvertQuotationToOrderHandler:
             origin_quotation_id=quotation.id,
             tax_rate=quotation.tax_rate,
             currency=quotation.currency,
+            created_by=command.user_id,
         )
 
         for quotation_item in quotation.items:

@@ -192,17 +192,26 @@ export async function acceptQuotation(
 
 export async function rejectQuotation(
   quotationId: string,
+  reason: string,
 ): Promise<void> {
   const response = await apiRequest(
     `/quotations/${quotationId}/reject`,
     {
       method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        reason,
+      }),
     },
   );
 
   if (!response.ok) {
+    const detail = await response.text();
+
     throw new Error(
-      "No se pudo rechazar la cotización",
+      `No se pudo rechazar la cotización: ${detail}`,
     );
   }
 }
@@ -210,17 +219,24 @@ export async function rejectQuotation(
 
 export async function cancelQuotation(
   quotationId: string,
+  reason: string,
 ): Promise<void> {
   const response = await apiRequest(
     `/quotations/${quotationId}/cancel`,
     {
       method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        reason,
+      }),
     },
   );
 
   if (!response.ok) {
     throw new Error(
-      "No se pudo cancelar la cotización",
+      `No se pudo cancelar la cotización: ${await response.text()}`,
     );
   }
 }
@@ -292,4 +308,58 @@ export async function getQuotationOrderId(
   } = await response.json();
 
   return data.order_id;
+}
+
+export interface QuotationRejection {
+  id: string;
+  quotation_id: string;
+  reason: string;
+  rejected_by: string;
+  rejected_at: string;
+}
+
+export async function getQuotationRejections(
+  quotationId: string,
+): Promise<QuotationRejection[]> {
+  const response = await apiRequest(
+    `/quotations/${quotationId}/rejections`,
+    {
+      method: "GET",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo consultar el historial: ${await response.text()}`,
+    );
+  }
+
+  return response.json();
+}
+
+export interface QuotationCancellation {
+  id: string;
+  quotation_id: string;
+  reason: string;
+  cancelled_by: string;
+  cancelled_at: string;
+}
+
+export async function getQuotationCancellation(
+  quotationId: string,
+): Promise<QuotationCancellation | null> {
+  const response = await apiRequest(
+    `/quotations/${quotationId}/cancellation`,
+    {
+      method: "GET",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      "No se pudo consultar la cancelación.",
+    );
+  }
+
+  return response.json();
 }

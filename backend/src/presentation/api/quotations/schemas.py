@@ -1,6 +1,6 @@
 from decimal import Decimal
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CreateQuotationRequest(BaseModel):
@@ -54,3 +54,31 @@ class QuotationItemCreatedResponse(BaseModel):
 
 class ConvertQuotationToOrderResponse(BaseModel):
     order_id: str
+
+class RejectQuotationRequest(BaseModel):
+    reason: str = Field(
+        min_length=1,
+        max_length=1000,
+    )
+
+
+class QuotationRejectionResponse(BaseModel):
+    id: str
+    quotation_id: str
+    reason: str
+    rejected_by: str
+    rejected_at: datetime
+
+class CancelQuotationRequest(BaseModel):
+    reason: str = Field(
+        min_length=1,
+        max_length=1000,
+    )
+
+
+class QuotationCancellationResponse(BaseModel):
+    id: str
+    quotation_id: str
+    reason: str
+    cancelled_by: str
+    cancelled_at: datetime

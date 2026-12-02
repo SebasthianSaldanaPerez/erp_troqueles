@@ -1,6 +1,7 @@
 from decimal import Decimal
 from enum import Enum
 from uuid import UUID, uuid4
+from datetime import datetime
 
 from src.orders.domain.order_item import OrderItem
 from src.shared.domain.value_objects.money import Money
@@ -30,6 +31,8 @@ class Order:
         revision_number: int = 0,
         status: OrderStatus = OrderStatus.CREATED,
         billing_status: BillingStatus = BillingStatus.NOT_INVOICED,
+        created_by: UUID | None = None,
+        created_at: datetime | None = None,
     ):
         self._id = order_id or uuid4()
         self._customer_id = customer_id
@@ -38,6 +41,8 @@ class Order:
         self._tax_rate = tax_rate
         self._status = status
         self._billing_status = billing_status
+        self._created_by = created_by
+        self._created_at = created_at
         self._revision_number = revision_number
         self._items: list[OrderItem] = []
 
@@ -100,6 +105,14 @@ class Order:
     @property
     def billing_status(self) -> BillingStatus:
         return self._billing_status
+
+    @property
+    def created_by(self) -> UUID | None:
+        return self._created_by
+
+    @property
+    def created_at(self) -> datetime | None:
+        return self._created_at
 
     @property
     def revision_number(self) -> int:
@@ -274,6 +287,8 @@ class Order:
         billing_status: BillingStatus,
         revision_number: int,
         items: list[OrderItem],
+        created_by: UUID | None = None,
+        created_at: datetime | None = None,
     ) -> "Order":
         order = cls(
             order_id=order_id,
@@ -284,6 +299,8 @@ class Order:
             status=status,
             billing_status=billing_status,
             revision_number=revision_number,
+            created_by=created_by,
+            created_at=created_at,
         )
 
         order._items = list(items)
