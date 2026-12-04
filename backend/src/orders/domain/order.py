@@ -166,6 +166,11 @@ class Order:
         if self._status == OrderStatus.CANCELLED:
             raise ValueError("Order is already cancelled")
 
+        if self._billing_status != BillingStatus.NOT_INVOICED:
+            raise ValueError(
+                "Orders with invoicing cannot be cancelled"
+            )
+
         self._status = OrderStatus.CANCELLED
         
     def _ensure_editable(self) -> None:

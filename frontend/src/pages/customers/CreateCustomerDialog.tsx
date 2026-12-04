@@ -230,7 +230,7 @@ export default function CreateCustomerDialog({
         <Grid
           container
           spacing={2}
-          sx={{ mt: 0.5 }}
+          sx={{ mt: 0.7 }}
         >
           <Grid size={{ xs: 12 }}>
             <TextField

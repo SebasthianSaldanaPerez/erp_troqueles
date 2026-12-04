@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
 from uuid import UUID
 
@@ -53,3 +53,17 @@ class OrderRevisionResponse(BaseModel):
     reason: str
     created_by: str
     created_at: datetime
+
+class CancelOrderRequest(BaseModel):
+    reason: str = Field(
+        min_length=1,
+        max_length=1000,
+    )
+
+
+class OrderCancellationResponse(BaseModel):
+    id: str
+    order_id: str
+    reason: str
+    cancelled_by: str
+    cancelled_at: datetime

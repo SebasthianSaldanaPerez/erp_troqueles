@@ -40,6 +40,10 @@ from src.quotations.infrastructure.sqlalchemy_quotation_cancellation_repository 
     SQLAlchemyQuotationCancellationRepository,
 )
 
+from src.orders.infrastructure.sqlalchemy_order_cancellation_repository import (
+    SQLAlchemyOrderCancellationRepository,
+)
+
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
 
@@ -107,3 +111,8 @@ def get_quotation_cancellation_repository(
     db: Session = Depends(get_db),
 ) -> SQLAlchemyQuotationCancellationRepository:
     return SQLAlchemyQuotationCancellationRepository(db)
+
+def get_order_cancellation_repository(
+    db: Session = Depends(get_db),
+) -> SQLAlchemyOrderCancellationRepository:
+    return SQLAlchemyOrderCancellationRepository(db)

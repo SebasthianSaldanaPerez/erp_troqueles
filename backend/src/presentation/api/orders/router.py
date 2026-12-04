@@ -28,6 +28,8 @@ from src.orders.application.get_order_profitability.query import (
     GetOrderProfitabilityQuery,
 )
 from src.presentation.api.orders.schemas import (
+    CancelOrderRequest,
+    OrderCancellationResponse,
     OrderProfitabilityResponse,
     OrderResponse,
 )
@@ -71,6 +73,14 @@ from src.orders.application.list_orders.handler import ListOrdersHandler
 from src.orders.application.list_orders.query import ListOrdersQuery
 from src.orders.application.start_order.command import (
     StartOrderCommand,
+)
+from sqlalchemy.exc import IntegrityError
+
+from src.presentation.api.dependencies import (
+    get_order_cancellation_repository,
+)
+from src.orders.infrastructure.sqlalchemy_order_cancellation_repository import (
+    SQLAlchemyOrderCancellationRepository,
 )
 from src.orders.application.start_order.handler import (
     StartOrderHandler,
@@ -261,23 +271,32 @@ def deliver_order(
 )
 def cancel_order(
     order_id: UUID,
+    request: CancelOrderRequest,
     db: Session = Depends(get_db),
     repository: SQLAlchemyOrderRepository = Depends(
         get_order_repository
     ),
+    cancellation_repository: SQLAlchemyOrderCancellationRepository = Depends(
+        get_order_cancellation_repository
+    ),
     current_user: User = Depends(
-    require_roles(
-        UserRole.ADMIN,
-        UserRole.OPERATOR,
-    )
-),
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+        )
+    ),
 ) -> None:
-    handler = CancelOrderHandler(repository)
+    handler = CancelOrderHandler(
+        repository=repository,
+        cancellation_repository=cancellation_repository,
+    )
 
     try:
         handler.execute(
             CancelOrderCommand(
                 order_id=order_id,
+                reason=request.reason,
+                user_id=current_user.id,
             )
         )
 
@@ -298,6 +317,20 @@ def cancel_order(
             status_code=422,
             detail=str(error),
         ) from error
+
+    except IntegrityError as error:
+        db.rollback()
+
+        if (
+            "uq_order_cancellations_order_id"
+            in str(error.orig)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Order already cancelled",
+            ) from error
+
+        raise
 
     except Exception:
         db.rollback()
@@ -532,4 +565,47 @@ def get_order_revision(
         reason=revision.reason,
         created_by=str(revision.created_by),
         created_at=revision.created_at,
+    )
+
+@router.get(
+    "/{order_id}/cancellation",
+    response_model=OrderCancellationResponse | None,
+)
+def get_order_cancellation(
+    order_id: UUID,
+    repository: SQLAlchemyOrderRepository = Depends(
+        get_order_repository
+    ),
+    cancellation_repository: SQLAlchemyOrderCancellationRepository = Depends(
+        get_order_cancellation_repository
+    ),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> OrderCancellationResponse | None:
+    order = repository.get_by_id(order_id)
+
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    cancellation = cancellation_repository.get_by_order_id(
+        order_id
+    )
+
+    if cancellation is None:
+        return None
+
+    return OrderCancellationResponse(
+        id=str(cancellation.id),
+        order_id=str(cancellation.order_id),
+        reason=cancellation.reason,
+        cancelled_by=str(cancellation.cancelled_by),
+        cancelled_at=cancellation.cancelled_at,
     )

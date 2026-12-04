@@ -1,10 +1,14 @@
+from io import BytesIO
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 
+from src.quotations.infrastructure.pdf.quotation_pdf_generator import QuotationPdfData, QuotationPdfItem, generate_quotation_pdf
+from src.customers.infrastructure.sqlalchemy_customer_repository import SQLAlchemyCustomerRepository
 from src.orders.infrastructure.sqlalchemy_order_revision_repository import SQLAlchemyOrderRevisionRepository
 from src.quotations.application.create_quotation.command import (
     CreateQuotationCommand,
@@ -70,6 +74,7 @@ from src.quotations.infrastructure.sqlalchemy_quotation_repository import (
     SQLAlchemyQuotationRepository,
 )
 from src.presentation.api.dependencies import (
+    get_customer_repository,
     get_db,
     get_order_revision_repository,
     get_quotation_repository,
@@ -888,4 +893,80 @@ def get_quotation_cancellation(
         reason=cancellation.reason,
         cancelled_by=str(cancellation.cancelled_by),
         cancelled_at=cancellation.cancelled_at,
+    )
+
+@router.get(
+    "/{quotation_id}/pdf",
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def download_quotation_pdf(
+    quotation_id: UUID,
+    repository: SQLAlchemyQuotationRepository = Depends(
+        get_quotation_repository
+    ),
+    customer_repository: SQLAlchemyCustomerRepository = Depends(
+        get_customer_repository
+    ),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> StreamingResponse:
+    handler = GetQuotationHandler(repository)
+
+    try:
+        quotation = handler.execute(
+            GetQuotationQuery(quotation_id=quotation_id)
+        )
+    except QuotationNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="Quotation not found",
+        ) from error
+
+    customer = customer_repository.get_by_id(quotation.customer_id)
+
+    if customer is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Quotation customer not found",
+        )
+
+    response = quotation_to_response(quotation)
+
+    document = QuotationPdfData(
+        id=str(response.id),
+        customer_name=customer.business_name,
+        status=quotation.status.value,
+        currency=response.currency,
+        tax_rate=response.tax_rate,
+        created_at=quotation.created_at,
+        items=[
+            QuotationPdfItem(
+                description=item.description,
+                quantity=item.quantity,
+                unit_price=item.unit_price,
+                total=item.total,
+            )
+            for item in response.items
+        ],
+        subtotal=response.subtotal,
+        tax=response.tax,
+        total=response.total,
+    )
+
+    pdf_bytes = generate_quotation_pdf(document)
+
+    return StreamingResponse(
+        BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="cotizacion-{quotation.id}.pdf"'
+            ),
+            "Cache-Control": "private, no-store",
+        },
     )

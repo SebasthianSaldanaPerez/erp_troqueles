@@ -77,6 +77,9 @@ import QuotationRejectionsSection from "./QuotationRejectionsSection";
 
 import CancelQuotationDialog from "./CancelQuotationDialog";
 import QuotationCancellationSection from "./QuotationCancellationSection";
+import PictureAsPdfOutlined from "@mui/icons-material/PictureAsPdfOutlined";
+
+import { downloadQuotationPdf } from "./quotationsApi";
 
 export default function QuotationDetailPage() {
   const navigate = useNavigate();
@@ -96,6 +99,9 @@ export default function QuotationDetailPage() {
     rejectionsRefreshKey,
     setRejectionsRefreshKey,
   ] = useState(0);
+
+  const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const [
     cancelDialogOpen,
@@ -294,6 +300,24 @@ export default function QuotationDetailPage() {
     }
   }
 
+  async function handleDownloadPdf(): Promise<void> {
+    if (!quotation) return;
+
+    setPdfDownloading(true);
+    setPdfError(null);
+
+    try {
+      await downloadQuotationPdf(quotation.id);
+    } catch (error) {
+      setPdfError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo descargar el PDF.",
+      );
+    } finally {
+      setPdfDownloading(false);
+    }
+  }
 
   async function handleSendQuotation() {
     if (!quotation) {
@@ -560,6 +584,14 @@ export default function QuotationDetailPage() {
               quotation.status
             }
           />
+          <Button
+            variant="outlined"
+            startIcon={<PictureAsPdfOutlined />}
+            disabled={pdfDownloading}
+            onClick={() => void handleDownloadPdf()}
+          >
+            {pdfDownloading ? "Generando PDF..." : "Descargar PDF"}
+          </Button>
 
           {canEdit &&
             quotation.status === "DRAFT" && (
@@ -684,6 +716,12 @@ export default function QuotationDetailPage() {
         <Typography variant="h2">
           Información general
         </Typography>
+
+        {pdfError && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setPdfError(null)}>
+            {pdfError}
+          </Alert>
+        )}
 
         <Divider
           sx={{

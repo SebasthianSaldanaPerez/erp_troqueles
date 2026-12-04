@@ -46,9 +46,22 @@ import { useAuth } from "../../auth/AuthContext";
 
 import OrderRevisionsSection from "./OrderRevisionsSection";
 
+import {
+  cancelOrder,
+} from "./ordersApi";
+
+import CancelOrderDialog from "./CancelOrderDialog";
+import OrderCancellationSection from "./OrderCancellationSection";
+
 export default function OrderDetailPage() {
     
   const navigate = useNavigate();
+
+  const [cancelDialogOpen, setCancelDialogOpen] =
+    useState(false);
+
+  const [cancelling, setCancelling] =
+    useState(false);
   
   const { orderId } = useParams();
 
@@ -231,6 +244,13 @@ useEffect(() => {
     );
   }
 
+  const canCancelOrder =
+    (user?.role === "ADMIN" ||
+      user?.role === "OPERATOR") &&
+    (order.status === "CREATED" ||
+      order.status === "IN_PROGRESS") &&
+    order.billing_status === "NOT_INVOICED";
+
 
   async function handleRevisionSaved() {
     if (!orderId) return;
@@ -248,6 +268,37 @@ useEffect(() => {
         );
     }
     }
+
+  async function handleCancelOrder(
+    reason: string,
+  ): Promise<void> {
+    if (!orderId || !order) {
+      throw new Error(
+        "No se encontró la orden.",
+      );
+    }
+
+    setCancelling(true);
+
+    try {
+      await cancelOrder(orderId, reason);
+
+      setOrder((current) =>
+        current
+          ? {
+              ...current,
+              status: "CANCELLED",
+            }
+          : current,
+      );
+
+      setSuccessMessage(
+        "Orden cancelada correctamente.",
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   return (
     <Box>
@@ -286,9 +337,32 @@ useEffect(() => {
             {order.id}
           </Typography>
         </Box>
-
-        <OrderStatusChip status={order.status} />
+        
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            flexWrap: "wrap",
+            gap: 1.5,
+          }}
+          >
+            <OrderStatusChip status={order.status} />
+        {canCancelOrder && (
+          <Button
+            variant="outlined"
+            color="error"
+            disabled={cancelling}
+            onClick={() =>
+              setCancelDialogOpen(true)
+            }
+          >
+            Cancelar orden
+          </Button>
+        )}
+  
       </Box>
+    </Box>
 
 
       <Paper
@@ -552,32 +626,44 @@ useEffect(() => {
           </Box>
         </Box>
       </Paper>
+
+      <OrderRevisionsSection
+        orderId={order.id}
+        revisionNumber={order.revision_number}
+      />
+
+      {order.status === "CANCELLED" && (
+        <OrderCancellationSection orderId={order.id} />
+      )}
+
+      {refreshError && (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          {refreshError}
+        </Alert>
+      )}
+
       <ReviseOrderItemDialog
         open={Boolean(selectedItem)}
         orderId={order.id}
         item={selectedItem}
         onClose={() => setSelectedItem(null)}
         onSaved={() => {
-            void handleRevisionSaved();
+          void handleRevisionSaved();
         }}
-        />
+      />
 
-        {refreshError && (
-        <Alert severity="warning" sx={{ mt: 2 }}>
-            {refreshError}
-        </Alert>
-        )}
+      <CancelOrderDialog
+        open={cancelDialogOpen}
+        onClose={() => setCancelDialogOpen(false)}
+        onConfirm={handleCancelOrder}
+      />
 
-        <Snackbar
-                open={Boolean(successMessage)}
-                autoHideDuration={3500}
-                onClose={() => setSuccessMessage(null)}
-                message={successMessage}
-                />
-                <OrderRevisionsSection
-        orderId={order.id}
-        revisionNumber={order.revision_number}
-        />
+      <Snackbar
+        open={Boolean(successMessage)}
+        autoHideDuration={3500}
+        onClose={() => setSuccessMessage(null)}
+        message={successMessage}
+      />
     </Box>
   );
 }
@@ -676,6 +762,9 @@ function getOrderStatusLabel(
 ): string {
   const labels: Record<string, string> = {
     CREATED: "Creada",
+    IN_PROGRESS: "En proceso",
+    DELIVERED: "Entregada",
+    CANCELLED: "Cancelada",
   };
 
   return labels[status] ?? status;
@@ -689,6 +778,7 @@ function getBillingStatusLabel(
     NOT_INVOICED: "No facturada",
     PARTIALLY_INVOICED: "Parcialmente facturada",
     FULLY_INVOICED: "Totalmente facturada",
+    PAID: "Pagada",
   };
 
   return labels[status] ?? status;
@@ -703,7 +793,15 @@ function OrderStatusChip({
   return (
     <Chip
       label={getOrderStatusLabel(status)}
-      color="default"
+      color={
+        status === "CANCELLED"
+          ? "error"
+          : status === "DELIVERED"
+            ? "success"
+            : status === "IN_PROGRESS"
+              ? "info"
+              : "default"
+      }
       variant="outlined"
     />
   );

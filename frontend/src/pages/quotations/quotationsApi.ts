@@ -363,3 +363,32 @@ export async function getQuotationCancellation(
 
   return response.json();
 }
+
+export async function downloadQuotationPdf(
+  quotationId: string,
+): Promise<void> {
+  const response = await apiRequest(
+    `/quotations/${quotationId}/pdf`,
+    {
+      method: "GET",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error("No se pudo descargar el PDF de la cotización.");
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cotizacion-${quotationId}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}

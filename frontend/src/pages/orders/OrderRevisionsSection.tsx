@@ -28,6 +28,8 @@ import {
   type OrderRevisionSnapshot,
 } from "./ordersApi";
 
+import { getUserDisplay } from "../../api/usersApi";
+
 interface Props {
   orderId: string;
   revisionNumber: number;
@@ -53,6 +55,9 @@ export default function OrderRevisionsSection({
   const [error, setError] =
     useState<string | null>(null);
 
+  const [userNames, setUserNames] =
+    useState<Record<string, string>>({});
+
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export default function OrderRevisionsSection({
     async function loadRevisions() {
       setLoading(true);
       setError(null);
+      setUserNames({});
 
       try {
         const data = await getOrderRevisions(orderId);
@@ -68,6 +74,40 @@ export default function OrderRevisionsSection({
         if (!active) return;
 
         setRevisions(data);
+
+        const uniqueUserIds = [
+          ...new Set(
+            data.map((revision) => revision.created_by),
+          ),
+        ];
+
+        const users = await Promise.all(
+          uniqueUserIds.map(async (userId) => {
+            try {
+              const user = await getUserDisplay(userId);
+
+              return {
+                id: userId,
+                name: user.name,
+              };
+            } catch {
+              return {
+                id: userId,
+                name: "Usuario no disponible",
+              };
+            }
+          }),
+        );
+
+        if (!active) return;
+
+        const names: Record<string, string> = {};
+
+        for (const user of users) {
+          names[user.id] = user.name;
+        }
+
+        setUserNames(names);
       } catch (err) {
         if (!active) return;
 
@@ -234,10 +274,11 @@ export default function OrderRevisionsSection({
                       <Typography
                         sx={{
                           mt: 0.5,
-                          overflowWrap: "anywhere",
+                          fontWeight: 500,
                         }}
                       >
-                        {revision.created_by}
+                        {userNames[revision.created_by] ??
+                          "Usuario no disponible"}
                       </Typography>
                     </Box>
 

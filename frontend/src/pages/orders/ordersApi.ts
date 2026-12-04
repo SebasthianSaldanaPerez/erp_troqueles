@@ -118,3 +118,54 @@ export async function getOrderRevisions(
 
   return response.json();
 }
+
+export async function cancelOrder(
+  orderId: string,
+  reason: string,
+): Promise<void> {
+  const response = await apiRequest(
+    `/orders/${orderId}/cancel`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        reason,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo cancelar la orden: ${await response.text()}`,
+    );
+  }
+}
+
+export interface OrderCancellation {
+  id: string;
+  order_id: string;
+  reason: string;
+  cancelled_by: string;
+  cancelled_at: string;
+}
+
+export async function getOrderCancellation(
+  orderId: string,
+): Promise<OrderCancellation | null> {
+  const response = await apiRequest(
+    `/orders/${orderId}/cancellation`,
+    {
+      method: "GET",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      "No se pudo consultar la cancelación.",
+    );
+  }
+
+  return response.json();
+}

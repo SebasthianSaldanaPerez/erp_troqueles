@@ -183,7 +183,7 @@ export default function SuppliersPage() {
                 setCreateDialogOpen(true)
             }
           >
-            Nuevo cliente
+            Nuevo proveedor
           </Button>
         )}
       </Box>
