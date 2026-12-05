@@ -36,6 +36,7 @@ class SQLAlchemyExpenseRepository(ExpenseRepository):
                 supplier_id=expense.supplier_id,
                 notes=expense.notes,
                 status=expense.status.value,
+                created_by=expense.created_by,
             )
 
             self._session.add(model)
@@ -98,4 +99,6 @@ class SQLAlchemyExpenseRepository(ExpenseRepository):
             supplier_id=model.supplier_id,
             notes=model.notes,
             status=ExpenseStatus(model.status),
+            created_by=model.created_by,
+            created_at=model.created_at
         )

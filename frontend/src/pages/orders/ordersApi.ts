@@ -169,3 +169,20 @@ export async function getOrderCancellation(
 
   return response.json();
 }
+
+export async function getOrders(): Promise<OrderDetail[]> {
+  const response = await apiRequest(
+    "/orders",
+    {
+      method: "GET",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `No se pudieron cargar las órdenes: ${await response.text()}`,
+    );
+  }
+
+  return response.json();
+}

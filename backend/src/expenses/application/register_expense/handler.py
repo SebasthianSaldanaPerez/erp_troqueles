@@ -40,6 +40,7 @@ class RegisterExpenseHandler:
             expense_date=command.expense_date,
             supplier_id=command.supplier_id,
             notes=command.notes,
+            created_by=command.user_id,
         )
 
         self._expense_repository.save(expense)

@@ -81,6 +81,7 @@ def register_expense(
         currency=request.currency,
         category=request.category,
         expense_date=request.expense_date,
+        user_id=current_user.id,
         supplier_id=(
             UUID(request.supplier_id)
             if request.supplier_id

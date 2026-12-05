@@ -52,6 +52,7 @@ import {
 
 import CancelOrderDialog from "./CancelOrderDialog";
 import OrderCancellationSection from "./OrderCancellationSection";
+import OrderExpensesSection from "./OrderExpensesSection";
 
 export default function OrderDetailPage() {
     
@@ -641,6 +642,16 @@ useEffect(() => {
           {refreshError}
         </Alert>
       )}
+
+      <OrderExpensesSection
+        orderId={order.id}
+        currency={order.currency}
+        canEdit={
+          canEdit &&
+          (order.status === "CREATED" ||
+            order.status === "IN_PROGRESS")
+        }
+      />
 
       <ReviseOrderItemDialog
         open={Boolean(selectedItem)}

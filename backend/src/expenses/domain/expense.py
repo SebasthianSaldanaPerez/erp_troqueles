@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
 from uuid import UUID, uuid4
 
@@ -31,6 +31,8 @@ class Expense:
         notes: str | None = None,
         expense_id: UUID | None = None,
         status: ExpenseStatus = ExpenseStatus.REGISTERED,
+        created_by: UUID | None = None,
+        created_at: datetime | None = None,
     ):
         self._id = expense_id or uuid4()
         self._order_id = order_id
@@ -41,6 +43,8 @@ class Expense:
         self._supplier_id = supplier_id
         self._notes = notes.strip() if notes else None
         self._status = status
+        self._created_by = created_by
+        self._created_at = created_at
 
     @property
     def id(self) -> UUID:
@@ -77,6 +81,14 @@ class Expense:
     @property
     def status(self) -> ExpenseStatus:
         return self._status
+
+    @property
+    def created_by(self) -> UUID | None:
+        return self._created_by
+
+    @property
+    def created_at(self) -> datetime | None:
+        return self._created_at
 
     def cancel(self) -> None:
         if self._status == ExpenseStatus.CANCELLED:

@@ -18,4 +18,10 @@ def expense_to_response(expense: Expense) -> ExpenseResponse:
         ),
         notes=expense.notes,
         status=expense.status.value,
+        created_by=(
+            str(expense.created_by)
+            if expense.created_by is not None
+            else None
+        ),
+        created_at=expense.created_at,
     )

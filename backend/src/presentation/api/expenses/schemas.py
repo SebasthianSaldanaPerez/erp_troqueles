@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -31,3 +31,5 @@ class ExpenseResponse(BaseModel):
     supplier_id: str | None = None
     notes: str | None = None
     status: str
+    created_by: str | None = None
+    created_at: datetime | None = None

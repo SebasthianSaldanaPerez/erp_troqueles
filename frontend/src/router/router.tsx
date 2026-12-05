@@ -19,6 +19,7 @@ import QuotationDetailPage
   from "../pages/quotations/QuotationDetailPage";
 import OrderDetailPage
   from "../pages/orders/OrderDetailPage";
+import OrdersPage from "../pages/orders/OrdersPage";
   
 
 export const router = createBrowserRouter([
@@ -65,7 +66,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "orders",
-        element: <PlaceholderPage title="Órdenes" />,
+        element: <OrdersPage />,
       },
       {
         path: "orders/:orderId",

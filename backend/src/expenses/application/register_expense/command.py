@@ -14,5 +14,6 @@ class RegisterExpenseCommand:
     currency: str
     category: ExpenseCategory
     expense_date: date
+    user_id: UUID
     supplier_id: UUID | None = None
     notes: str | None = None
