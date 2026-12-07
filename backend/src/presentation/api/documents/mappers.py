@@ -14,4 +14,15 @@ def document_to_response(
         document_type=document.document_type.value,
         uploaded_by=str(document.uploaded_by),
         status=document.status.value,
+        expense_id=(
+            str(document.expense_id)
+            if document.expense_id is not None
+            else None
+        ),
+        invoice_id=(
+            str(document.invoice_id)
+            if document.invoice_id is not None
+            else None
+        ),
+        uploaded_at=document.uploaded_at,
     )

@@ -17,7 +17,10 @@ from src.documents.application.archive_document.command import (
 from src.documents.application.archive_document.handler import (
     ArchiveDocumentHandler,
 )
-from src.documents.application.errors import DocumentNotFoundError
+from src.documents.application.errors import (
+    DocumentNotFoundError,
+    DocumentTargetNotFoundError,
+)
 from src.documents.application.list_documents_by_order.handler import (
     ListDocumentsByOrderHandler,
 )
@@ -37,6 +40,8 @@ from src.presentation.api.dependencies import (
     get_document_repository,
     get_file_storage,
     get_order_repository,
+    get_expense_repository,
+    get_invoice_repository,
 )
 from src.presentation.api.documents.mappers import document_to_response
 from src.presentation.api.documents.schemas import DocumentResponse
@@ -57,9 +62,13 @@ async def upload_order_document(
     order_id: UUID,
     document_type: DocumentType = Form(...),
     file: UploadFile = File(...),
+    expense_id: UUID | None = Form(None),
+    invoice_id: UUID | None = Form(None),
     db: Session = Depends(get_db),
     order_repository=Depends(get_order_repository),
     document_repository=Depends(get_document_repository),
+    expense_repository=Depends(get_expense_repository),
+    invoice_repository=Depends(get_invoice_repository),
     file_storage=Depends(get_file_storage),
     current_user: User = Depends(
         require_roles(
@@ -71,10 +80,19 @@ async def upload_order_document(
     handler = UploadOrderDocumentHandler(
         order_repository=order_repository,
         document_repository=document_repository,
+        expense_repository=expense_repository,
+        invoice_repository=invoice_repository,
         file_storage=file_storage,
     )
 
-    content = await file.read()
+    max_file_size = 20 * 1024 * 1024
+    content = await file.read(max_file_size + 1)
+
+    if len(content) > max_file_size:
+        raise HTTPException(
+            status_code=413,
+            detail="Document exceeds the 20 MB limit",
+        )
 
     try:
         document_id = handler.execute(
@@ -88,17 +106,30 @@ async def upload_order_document(
                 ),
                 document_type=document_type,
                 uploaded_by=current_user.id,
+                expense_id=expense_id,
+                invoice_id=invoice_id,
             )
         )
 
         db.commit()
 
-    except OrderNotFoundError as error:
+    except (
+        OrderNotFoundError,
+        DocumentTargetNotFoundError,
+    ) as error:
         db.rollback()
 
         raise HTTPException(
             status_code=404,
-            detail="Order not found",
+            detail=str(error),
+        ) from error
+
+    except ValueError as error:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
         ) from error
 
     except Exception:
@@ -108,7 +139,6 @@ async def upload_order_document(
     return {
         "id": str(document_id),
     }
-
 
 @router.get(
     "/documents/{document_id}",

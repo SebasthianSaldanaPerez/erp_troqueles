@@ -12,3 +12,5 @@ class UploadOrderDocumentCommand:
     mime_type: str
     document_type: DocumentType
     uploaded_by: UUID
+    expense_id: UUID | None = None
+    invoice_id: UUID | None = None

@@ -1,3 +1,5 @@
+
+from datetime import datetime
 from enum import Enum
 from uuid import UUID, uuid4
 
@@ -27,9 +29,17 @@ class Document:
         size: int,
         document_type: DocumentType,
         uploaded_by: UUID,
-        document_id: UUID | None = None, 
+        document_id: UUID | None = None,
         status: DocumentStatus = DocumentStatus.ACTIVE,
+        expense_id: UUID | None = None,
+        invoice_id: UUID | None = None,
+        uploaded_at: datetime | None = None,
     ):
+        if expense_id is not None and invoice_id is not None:
+            raise ValueError(
+                "Document cannot belong to an expense and an invoice simultaneously"
+            )
+
         self._id = document_id or uuid4()
         self._filename = self._validate_filename(filename)
         self._object_key = self._validate_object_key(object_key)
@@ -39,6 +49,9 @@ class Document:
         self._uploaded_by = uploaded_by
         self._status = status
         self._order_id = order_id
+        self._expense_id = expense_id
+        self._invoice_id = invoice_id
+        self._uploaded_at = uploaded_at
 
     @property
     def id(self) -> UUID:
@@ -69,12 +82,24 @@ class Document:
         return self._uploaded_by
 
     @property
+    def uploaded_at(self) -> datetime | None:
+        return self._uploaded_at
+
+    @property
     def status(self) -> DocumentStatus:
         return self._status
 
     @property
     def order_id(self) -> UUID:
         return self._order_id
+
+    @property
+    def expense_id(self) -> UUID | None:
+        return self._expense_id
+
+    @property
+    def invoice_id(self) -> UUID | None:
+        return self._invoice_id
 
     def archive(self) -> None:
         if self._status == DocumentStatus.ARCHIVED:

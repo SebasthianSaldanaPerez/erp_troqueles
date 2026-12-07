@@ -1,15 +1,30 @@
+
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.base import Base
-from sqlalchemy import ForeignKey
 
 
 class DocumentModel(Base):
     __tablename__ = "documents"
+
+    __table_args__ = (
+        CheckConstraint(
+            "expense_id IS NULL OR invoice_id IS NULL",
+            name="ck_documents_single_target",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -46,13 +61,39 @@ class DocumentModel(Base):
         nullable=False,
     )
 
+    uploaded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=True,
+    )
+
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
     )
 
     order_id: Mapped[UUID] = mapped_column(
-    PG_UUID(as_uuid=True),
-    ForeignKey("orders.id"),
-    nullable=False,
+        PG_UUID(as_uuid=True),
+        ForeignKey("orders.id"),
+        nullable=False,
+    )
+
+    expense_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "expenses.id",
+            name="fk_documents_expense_id_expenses",
+        ),
+        nullable=True,
+        index=True,
+    )
+
+    invoice_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "invoices.id",
+            name="fk_documents_invoice_id_invoices",
+        ),
+        nullable=True,
+        index=True,
     )

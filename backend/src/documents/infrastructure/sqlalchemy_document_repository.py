@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.documents.domain import document
 from src.documents.domain.document import (
     Document,
     DocumentStatus,
@@ -33,6 +34,8 @@ class SQLAlchemyDocumentRepository(DocumentRepository):
                 size=document.size,
                 document_type=document.document_type.value,
                 uploaded_by=document.uploaded_by,
+                expense_id=document.expense_id,
+                invoice_id=document.invoice_id,
                 status=document.status.value,
             )
 
@@ -92,4 +95,7 @@ class SQLAlchemyDocumentRepository(DocumentRepository):
             document_type=DocumentType(model.document_type),
             uploaded_by=model.uploaded_by,
             status=DocumentStatus(model.status),
+            expense_id=model.expense_id,
+            invoice_id=model.invoice_id,
+            uploaded_at=model.uploaded_at,
         )

@@ -24,6 +24,7 @@ import {
 } from "@mui/material";
 
 import AddOutlined from "@mui/icons-material/AddOutlined";
+import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
 
 import { getUserDisplay } from "../../api/usersApi";
 import { formatDateTime } from "../../utils/formatDateTime";
@@ -41,6 +42,8 @@ import {
 } from "./expensesApi";
 
 import RegisterExpenseDialog from "./RegisterExpenseDialog";
+import ExpenseDocumentsDialog from "./ExpenseDocumentsDialog";
+import { uploadExpenseDocument } from "./documentsApi";
 
 interface Props {
   orderId: string;
@@ -81,11 +84,17 @@ export default function OrderExpensesSection({
     useState<Record<string, string>>({});
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [createOpen, setCreateOpen] = useState(false);
+  const [expenseForDocuments, setExpenseForDocuments] = useState<OrderExpense | null>(null);
   const [expenseToCancel, setExpenseToCancel] =
     useState<OrderExpense | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [registrationWarning, setRegistrationWarning] = useState<{
+    expenseId: string;
+    description: string;
+    detail: string;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -249,10 +258,30 @@ export default function OrderExpensesSection({
     (expense) => expense.currency !== currency,
   );
 
-  async function handleRegister(data: RegisterExpenseRequest): Promise<void> {
-    await registerOrderExpense(orderId, data);
+  async function handleRegister(
+    data: RegisterExpenseRequest,
+    file: File | null,
+  ): Promise<void> {
+    const registered = await registerOrderExpense(orderId, data);
     setReloadKey((value) => value + 1);
-    setSuccessMessage("Gasto registrado correctamente.");
+    setRegistrationWarning(null);
+
+    if (!file) {
+      setSuccessMessage("Gasto registrado correctamente.");
+      return;
+    }
+
+    try {
+      await uploadExpenseDocument(orderId, registered.id, file);
+      setSuccessMessage("Gasto registrado y comprobante adjuntado correctamente.");
+    } catch (err) {
+      setSuccessMessage(null);
+      setRegistrationWarning({
+        expenseId: registered.id,
+        description: data.description,
+        detail: err instanceof Error ? err.message : "Error al subir el archivo",
+      });
+    }
   }
 
   async function handleCancel(): Promise<void> {
@@ -308,6 +337,36 @@ export default function OrderExpensesSection({
 
       <Divider sx={{ my: 2 }} />
 
+      {registrationWarning && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          onClose={() => setRegistrationWarning(null)}
+          action={
+            <Button
+              size="small"
+              color="inherit"
+              disabled={!expenses.some((expense) => expense.id === registrationWarning.expenseId)}
+              onClick={() => {
+                const expense = expenses.find(
+                  (item) => item.id === registrationWarning.expenseId,
+                );
+                if (expense) {
+                  setExpenseForDocuments(expense);
+                  setRegistrationWarning(null);
+                }
+              }}
+            >
+              Ver archivos
+            </Button>
+          }
+        >
+          El gasto «{registrationWarning.description}» se registró correctamente, pero su
+          comprobante no pudo adjuntarse ({registrationWarning.detail}). No registres
+          otra vez el mismo gasto: abre sus archivos para subir el comprobante.
+        </Alert>
+      )}
+
       {hasOtherCurrencies && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           Hay gastos en otras monedas. El total mostrado solamente suma los
@@ -349,6 +408,7 @@ export default function OrderExpensesSection({
                 <TableCell>Fecha del gasto</TableCell>
                 <TableCell>Estado</TableCell>
                 <TableCell align="right">Importe</TableCell>
+                <TableCell align="center">Comprobantes</TableCell>
                 {canEdit && <TableCell align="center">Acciones</TableCell>}
               </TableRow>
             </TableHead>
@@ -418,6 +478,15 @@ export default function OrderExpensesSection({
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                     {formatAmount(Number(expense.amount), expense.currency)}
                   </TableCell>
+                  <TableCell align="center">
+                    <Button
+                      size="small"
+                      startIcon={<AttachFileOutlined />}
+                      onClick={() => setExpenseForDocuments(expense)}
+                    >
+                      Ver archivos
+                    </Button>
+                  </TableCell>
                   {canEdit && (
                     <TableCell align="center">
                       {expense.status !== "CANCELLED" && (
@@ -457,6 +526,15 @@ export default function OrderExpensesSection({
           {formatAmount(total, currency)}
         </Typography>
       </Box>
+
+      <ExpenseDocumentsDialog
+        open={Boolean(expenseForDocuments)}
+        orderId={orderId}
+        expenseId={expenseForDocuments?.id ?? null}
+        expenseDescription={expenseForDocuments?.description ?? ""}
+        canUpload={canEdit && expenseForDocuments?.status === "REGISTERED"}
+        onClose={() => setExpenseForDocuments(null)}
+      />
 
       <RegisterExpenseDialog
         open={createOpen}

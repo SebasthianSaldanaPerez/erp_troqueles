@@ -11,7 +11,11 @@ import {
   MenuItem,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
+
+import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
+import CloseOutlined from "@mui/icons-material/CloseOutlined";
 
 import type { Supplier } from "../suppliers/types";
 
@@ -29,8 +33,16 @@ interface Props {
   suppliersError: string | null;
   onRetrySuppliers: () => void;
   onClose: () => void;
-  onConfirm: (data: RegisterExpenseRequest) => Promise<void>;
+  onConfirm: (data: RegisterExpenseRequest, file: File | null) => Promise<void>;
 }
+
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const ALLOWED_FILE_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+];
 
 function localToday(): string {
   const now = new Date();
@@ -56,6 +68,7 @@ export default function RegisterExpenseDialog({
   const [expenseDate, setExpenseDate] = useState(localToday);
   const [supplierId, setSupplierId] = useState("");
   const [notes, setNotes] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +81,7 @@ export default function RegisterExpenseDialog({
     setExpenseDate(localToday());
     setSupplierId("");
     setNotes("");
+    setFile(null);
     setError(null);
   }, [open]);
 
@@ -97,6 +111,18 @@ export default function RegisterExpenseDialog({
       return;
     }
 
+    if (file) {
+      if (file.size === 0 || file.size > MAX_FILE_SIZE) {
+        setError("El comprobante debe tener contenido y pesar como máximo 20 MB.");
+        return;
+      }
+
+      if (!ALLOWED_FILE_TYPES.includes(file.type.toLowerCase())) {
+        setError("El comprobante debe ser PDF, JPG, PNG o WEBP.");
+        return;
+      }
+    }
+
     if (saving) return;
 
     setSaving(true);
@@ -111,7 +137,7 @@ export default function RegisterExpenseDialog({
         expense_date: expenseDate,
         supplier_id: supplierId || null,
         notes: notes.trim() || null,
-      });
+      }, file);
       onClose();
     } catch (err) {
       setError(
@@ -242,6 +268,56 @@ export default function RegisterExpenseDialog({
               ))}
             </TextField>
 
+            <Stack spacing={1}>
+              <Typography variant="subtitle2">
+                Comprobante (opcional)
+              </Typography>
+
+              <Button
+                component="label"
+                variant="outlined"
+                startIcon={<AttachFileOutlined />}
+                disabled={saving}
+                sx={{ alignSelf: "flex-start" }}
+              >
+                Seleccionar comprobante
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  hidden
+                  onChange={(event) => {
+                    setFile(event.target.files?.[0] ?? null);
+                    event.target.value = "";
+                    setError(null);
+                  }}
+                />
+              </Button>
+
+              {file && (
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ overflowWrap: "anywhere", flex: 1, minWidth: 0 }}
+                  >
+                    {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+                  </Typography>
+                  <Button
+                    size="small"
+                    color="inherit"
+                    startIcon={<CloseOutlined />}
+                    disabled={saving}
+                    onClick={() => setFile(null)}
+                  >
+                    Quitar
+                  </Button>
+                </Stack>
+              )}
+
+              <Typography variant="caption" color="text.secondary">
+                PDF, JPG, PNG o WEBP. Máximo 20 MB. También podrás adjuntar más archivos después de registrar el gasto.
+              </Typography>
+            </Stack>
+
             <TextField
               label="Notas (opcional)"
               value={notes}
@@ -259,7 +335,7 @@ export default function RegisterExpenseDialog({
             Volver
           </Button>
           <Button type="submit" variant="contained" disabled={saving}>
-            {saving ? "Registrando..." : "Registrar gasto"}
+            {saving ? (file ? "Registrando y adjuntando..." : "Registrando...") : "Registrar gasto"}
           </Button>
         </DialogActions>
       </form>

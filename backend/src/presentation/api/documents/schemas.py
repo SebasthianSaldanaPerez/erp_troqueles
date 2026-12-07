@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -14,4 +16,7 @@ class DocumentResponse(BaseModel):
     document_type: str
     uploaded_by: str
     status: str
+    expense_id: str | None = None
+    invoice_id: str | None = None
+    uploaded_at: datetime | None = None
 
