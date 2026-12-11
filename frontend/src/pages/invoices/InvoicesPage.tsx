@@ -27,6 +27,8 @@ import {
 } from "@mui/material";
 
 import AddOutlined from "@mui/icons-material/AddOutlined";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import HistoryOutlined from "@mui/icons-material/HistoryOutlined";
 import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import RestartAltOutlined from "@mui/icons-material/RestartAltOutlined";
@@ -46,6 +48,8 @@ import {
 import { uploadInvoiceDocument } from "../orders/documentsApi";
 import InvoiceDocumentsDialog from "../orders/InvoiceDocumentsDialog";
 import RegisterInvoiceDialog from "../orders/RegisterInvoiceDialog";
+import CorrectInvoiceDialog from "../orders/CorrectInvoiceDialog";
+import InvoiceCorrectionsDialog from "../orders/InvoiceCorrectionsDialog";
 
 type InvoiceWithFiles = {
   invoice: OrderInvoice;
@@ -125,6 +129,8 @@ export default function InvoicesPage() {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [documentsTarget, setDocumentsTarget] = useState<OrderInvoice | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderInvoice | null>(null);
+  const [correctionTarget, setCorrectionTarget] = useState<OrderInvoice | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<OrderInvoice | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [uploadWarning, setUploadWarning] = useState<InvoiceWithFiles | null>(null);
@@ -421,6 +427,7 @@ export default function InvoicesPage() {
                   <TableCell>Estado</TableCell>
                   <TableCell align="right">Importe</TableCell>
                   <TableCell align="center">Documentos</TableCell>
+                  <TableCell align="center">Historial</TableCell>
                   {canEdit && <TableCell align="center">Acciones</TableCell>}
                 </TableRow>
               </TableHead>
@@ -443,9 +450,23 @@ export default function InvoicesPage() {
                       <TableCell><Chip size="small" variant="outlined" color={invoice.status === "REGISTERED" ? "success" : "default"} label={invoice.status === "REGISTERED" ? "Vigente" : "Cancelada"} /></TableCell>
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{formatMoney(Number(invoice.total), invoice.currency)}</TableCell>
                       <TableCell align="center"><Button size="small" startIcon={<AttachFileOutlined />} onClick={() => setDocumentsTarget(invoice)}>Ver archivos</Button></TableCell>
+                      <TableCell align="center">
+                        <Button size="small" startIcon={<HistoryOutlined />} onClick={() => setHistoryTarget(invoice)}>
+                          Historial
+                        </Button>
+                      </TableCell>
                       {canEdit && (
                         <TableCell align="center">
-                          {invoice.status === "REGISTERED" && canChange && <Button color="error" size="small" onClick={() => { setActionError(null); setCancelTarget(invoice); }}>Cancelar</Button>}
+                          {invoice.status === "REGISTERED" && canChange && (
+                            <Stack direction="row" spacing={1} sx={{ justifyContent: "center" }}>
+                              <Button size="small" startIcon={<EditOutlined />} onClick={() => setCorrectionTarget(invoice)}>
+                                Corregir
+                              </Button>
+                              <Button color="error" size="small" onClick={() => { setActionError(null); setCancelTarget(invoice); }}>
+                                Cancelar
+                              </Button>
+                            </Stack>
+                          )}
                         </TableCell>
                       )}
                     </TableRow>
@@ -493,6 +514,24 @@ export default function InvoicesPage() {
           selectedOrderId,
           onSelectOrder: setSelectedOrderId,
         }}
+      />
+
+      <CorrectInvoiceDialog
+        open={Boolean(correctionTarget)}
+        invoice={correctionTarget}
+        isOrderPaid={Boolean(correctionTarget && ordersById[correctionTarget.order_id]?.billing_status === "PAID")}
+        onClose={() => setCorrectionTarget(null)}
+        onSaved={() => {
+          setReloadKey((value) => value + 1);
+          setSuccess("Corrección registrada correctamente.");
+        }}
+      />
+
+      <InvoiceCorrectionsDialog
+        open={Boolean(historyTarget)}
+        invoiceId={historyTarget?.id ?? null}
+        invoiceFolio={historyTarget?.folio ?? ""}
+        onClose={() => setHistoryTarget(null)}
       />
 
       <InvoiceDocumentsDialog

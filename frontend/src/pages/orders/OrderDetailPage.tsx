@@ -661,6 +661,7 @@ useEffect(() => {
       />
       <OrderInvoicesSection
         orderId={order.id}
+        billingStatus={order.billing_status}
         currency={order.currency}
         orderTotal={order.total}
         canEdit={

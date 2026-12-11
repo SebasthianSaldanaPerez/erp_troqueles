@@ -3,6 +3,7 @@ from collections.abc import Generator
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from src.invoices.infrastructure.sqlalchemy_invoice_correction_repository import SQLAlchemyInvoiceCorrectionRepository
 from src.customers.infrastructure.sqlalchemy_customer_repository import (
     SQLAlchemyCustomerRepository,
 )
@@ -116,3 +117,8 @@ def get_order_cancellation_repository(
     db: Session = Depends(get_db),
 ) -> SQLAlchemyOrderCancellationRepository:
     return SQLAlchemyOrderCancellationRepository(db)
+
+def get_invoice_correction_repository(
+    db: Session = Depends(get_db),
+) -> SQLAlchemyInvoiceCorrectionRepository:
+    return SQLAlchemyInvoiceCorrectionRepository(db)

@@ -15,6 +15,7 @@ import {
   LinearProgress,
   Paper,
   Snackbar,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -25,6 +26,8 @@ import {
 } from "@mui/material";
 
 import AddOutlined from "@mui/icons-material/AddOutlined";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import HistoryOutlined from "@mui/icons-material/HistoryOutlined";
 import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
 
 import {
@@ -37,11 +40,14 @@ import {
 import { uploadInvoiceDocument } from "./documentsApi";
 import RegisterInvoiceDialog from "./RegisterInvoiceDialog";
 import InvoiceDocumentsDialog from "./InvoiceDocumentsDialog";
+import CorrectInvoiceDialog from "./CorrectInvoiceDialog";
+import InvoiceCorrectionsDialog from "./InvoiceCorrectionsDialog";
 
 interface Props {
   orderId: string;
   currency: string;
   orderTotal: string | number;
+  billingStatus: string;
   canEdit: boolean;
   onChanged?: () => void | Promise<void>;
 }
@@ -70,6 +76,7 @@ export default function OrderInvoicesSection({
   orderId,
   currency,
   orderTotal,
+  billingStatus,
   canEdit,
   onChanged,
 }: Props) {
@@ -80,6 +87,8 @@ export default function OrderInvoicesSection({
   const [createOpen, setCreateOpen] = useState(false);
   const [invoiceForDocuments, setInvoiceForDocuments] = useState<OrderInvoice | null>(null);
   const [invoiceToCancel, setInvoiceToCancel] = useState<OrderInvoice | null>(null);
+  const [correctionTarget, setCorrectionTarget] = useState<OrderInvoice | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<OrderInvoice | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [warning, setWarning] = useState<UploadWarning | null>(null);
@@ -350,6 +359,7 @@ export default function OrderInvoicesSection({
                     <TableCell>Estado</TableCell>
                     <TableCell align="right">Importe</TableCell>
                     <TableCell align="center">Documentos</TableCell>
+                    <TableCell align="center">Historial</TableCell>
                     {canEdit && <TableCell align="center">Acciones</TableCell>}
                   </TableRow>
                 </TableHead>
@@ -388,19 +398,37 @@ export default function OrderInvoicesSection({
                           Ver archivos
                         </Button>
                       </TableCell>
+                      <TableCell align="center">
+                        <Button
+                          size="small"
+                          startIcon={<HistoryOutlined />}
+                          onClick={() => setHistoryTarget(invoice)}
+                        >
+                          Historial
+                        </Button>
+                      </TableCell>
                       {canEdit && (
                         <TableCell align="center">
                           {invoice.status !== "CANCELLED" && (
-                            <Button
-                              size="small"
-                              color="error"
-                              onClick={() => {
-                                setActionError(null);
-                                setInvoiceToCancel(invoice);
-                              }}
-                            >
-                              Cancelar
-                            </Button>
+                            <Stack direction="row" spacing={1} sx={{ justifyContent: "center" }}>
+                              <Button
+                                size="small"
+                                startIcon={<EditOutlined />}
+                                onClick={() => setCorrectionTarget(invoice)}
+                              >
+                                Corregir
+                              </Button>
+                              <Button
+                                size="small"
+                                color="error"
+                                onClick={() => {
+                                  setActionError(null);
+                                  setInvoiceToCancel(invoice);
+                                }}
+                              >
+                                Cancelar
+                              </Button>
+                            </Stack>
                           )}
                         </TableCell>
                       )}
@@ -418,6 +446,25 @@ export default function OrderInvoicesSection({
         currency={currency}
         onClose={() => setCreateOpen(false)}
         onConfirm={handleRegister}
+      />
+
+      <CorrectInvoiceDialog
+        open={Boolean(correctionTarget)}
+        invoice={correctionTarget}
+        isOrderPaid={billingStatus === "PAID"}
+        onClose={() => setCorrectionTarget(null)}
+        onSaved={async () => {
+          setReloadKey((value) => value + 1);
+          setSuccessMessage("Corrección registrada correctamente.");
+          await notifyOrderChanged();
+        }}
+      />
+
+      <InvoiceCorrectionsDialog
+        open={Boolean(historyTarget)}
+        invoiceId={historyTarget?.id ?? null}
+        invoiceFolio={historyTarget?.folio ?? ""}
+        onClose={() => setHistoryTarget(null)}
       />
 
       <InvoiceDocumentsDialog

@@ -7,6 +7,11 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   MenuItem,
   Paper,
   Snackbar,
@@ -35,6 +40,7 @@ import {
   type ExpenseCategory,
   type ExpenseStatus,
   type RegisterExpenseRequest,
+  cancelOrderExpense,
 } from "../orders/expensesApi";
 import {
   getCompanyExpenses,
@@ -42,6 +48,7 @@ import {
   type CompanyExpensesPage,
 } from "./expensesApi";
 import RegisterGeneralExpenseDialog from "./RegisterGeneralExpenseDialog";
+import type { CompanyExpense } from "./expensesApi";
 
 type ScopeFilter = "ALL" | "ORDER" | "GENERAL";
 type PeriodFilter = "MONTH" | "ALL" | "CUSTOM";
@@ -110,6 +117,9 @@ export default function ExpensesPage() {
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [expenseToCancel, setExpenseToCancel] = useState<CompanyExpense | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -195,6 +205,27 @@ export default function ExpensesPage() {
     setPage(0);
     setReloadKey((value) => value + 1);
     setSuccess("Gasto general registrado correctamente.");
+  }
+
+  async function handleCancel(): Promise<void> {
+    if (!expenseToCancel || cancelling || expenseToCancel.order_id !== null) return;
+
+    setCancelling(true);
+    setCancelError(null);
+
+    try {
+      await cancelOrderExpense(expenseToCancel.id);
+      setExpenseToCancel(null);
+      setPage(0);
+      setReloadKey((value) => value + 1);
+      setSuccess("Gasto general cancelado correctamente.");
+    } catch (err) {
+      setCancelError(
+        err instanceof Error ? err.message : "No se pudo cancelar el gasto.",
+      );
+    } finally {
+      setCancelling(false);
+    }
   }
 
   function resetPage(): void {
@@ -328,6 +359,7 @@ export default function ExpensesPage() {
                   <TableCell>Categoría</TableCell>
                   <TableCell>Estado</TableCell>
                   <TableCell align="right">Importe</TableCell>
+                  {canEdit && <TableCell align="center">Acciones</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -367,6 +399,22 @@ export default function ExpensesPage() {
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       {formatMoney(expense.amount, expense.currency)}
                     </TableCell>
+                    {canEdit && (
+                      <TableCell align="center">
+                        {expense.order_id === null && expense.status === "REGISTERED" && (
+                          <Button
+                            size="small"
+                            color="error"
+                            onClick={() => {
+                              setCancelError(null);
+                              setExpenseToCancel(expense);
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -394,6 +442,43 @@ export default function ExpensesPage() {
         onClose={() => setRegisterOpen(false)}
         onConfirm={handleRegister}
       />
+
+      <Dialog
+        open={Boolean(expenseToCancel)}
+        onClose={() => {
+          if (!cancelling) setExpenseToCancel(null);
+        }}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Cancelar gasto general</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            ¿Deseas cancelar «{expenseToCancel?.description}»? El gasto continuará
+            en el historial, pero dejará de formar parte de los totales vigentes.
+          </DialogContentText>
+          {cancelError && (
+            <Alert severity="error" sx={{ mt: 2 }}>{cancelError}</Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button
+            color="inherit"
+            disabled={cancelling}
+            onClick={() => setExpenseToCancel(null)}
+          >
+            Volver
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={cancelling}
+            onClick={() => void handleCancel()}
+          >
+            {cancelling ? "Cancelando..." : "Confirmar cancelación"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar open={Boolean(success)} autoHideDuration={3500}
         onClose={() => setSuccess(null)} message={success} />

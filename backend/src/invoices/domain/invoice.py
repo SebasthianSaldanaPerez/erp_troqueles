@@ -51,6 +51,29 @@ class Invoice:
     def status(self) -> InvoiceStatus:
         return self._status
 
+    def correct(self, folio: str, invoice_date: date, total: Money) -> None:
+        if self._status == InvoiceStatus.CANCELLED:
+            raise ValueError("Cancelled invoices cannot be corrected")
+
+        clean_folio = self._validate_folio(folio)
+
+        if total.amount <= 0:
+            raise ValueError("Invoice total must be greater than zero")
+
+        if total.currency != self._total.currency:
+            raise ValueError("Invoice currency cannot be changed by a correction")
+
+        if (
+            clean_folio == self._folio
+            and invoice_date == self._invoice_date
+            and total.amount == self._total.amount
+        ):
+            raise ValueError("The correction does not change any invoice field")
+
+        self._folio = clean_folio
+        self._invoice_date = invoice_date
+        self._total = total
+
     def cancel(self) -> None:
         if self._status == InvoiceStatus.CANCELLED:
             raise ValueError("Invoice is already cancelled")

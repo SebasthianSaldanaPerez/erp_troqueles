@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -23,3 +23,24 @@ class InvoiceResponse(BaseModel):
     total: Decimal
     currency: str
     status: str
+
+class CorrectInvoiceRequest(BaseModel):
+    folio: str
+    invoice_date: date
+    total: Decimal
+    reason: str
+
+
+class InvoiceCorrectionResponse(BaseModel):
+    id: str
+    invoice_id: str
+    old_folio: str
+    new_folio: str
+    old_invoice_date: date
+    new_invoice_date: date
+    old_total: Decimal
+    new_total: Decimal
+    currency: str
+    reason: str
+    corrected_by: str
+    corrected_at: datetime

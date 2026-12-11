@@ -3,6 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from src.invoices.application.correct_invoice.command import CorrectInvoiceCommand
+from src.invoices.application.correct_invoice.handler import CorrectInvoiceHandler
+from src.invoices.infrastructure.sqlalchemy_invoice_correction_repository import SQLAlchemyInvoiceCorrectionRepository
 from src.invoices.application.register_invoice.command import (
     RegisterInvoiceCommand,
 )
@@ -20,12 +23,15 @@ from src.orders.infrastructure.sqlalchemy_order_repository import (
 )
 from src.presentation.api.dependencies import (
     get_db,
+    get_invoice_correction_repository,
     get_invoice_repository,
     get_order_repository,
 )
 from src.presentation.api.security import require_roles
 from src.users.domain.user import User, UserRole
 from src.presentation.api.invoices.schemas import (
+    CorrectInvoiceRequest,
+    InvoiceCorrectionResponse,
     RegisterInvoiceRequest,
     RegisterInvoiceResponse,
 )
@@ -211,3 +217,91 @@ def cancel_invoice(
             status_code=422,
             detail=str(error),
         ) from error
+
+@router.patch(
+    "/invoices/{invoice_id}/correct",
+    status_code=204,
+)
+def correct_invoice(
+    invoice_id: UUID,
+    request: CorrectInvoiceRequest,
+    db: Session = Depends(get_db),
+    invoice_repository: SQLAlchemyInvoiceRepository = Depends(
+        get_invoice_repository
+    ),
+    order_repository: SQLAlchemyOrderRepository = Depends(
+        get_order_repository
+    ),
+    correction_repository: SQLAlchemyInvoiceCorrectionRepository = Depends(
+        get_invoice_correction_repository
+    ),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.OPERATOR)
+    ),
+) -> None:
+    handler = CorrectInvoiceHandler(
+        invoice_repository=invoice_repository,
+        order_repository=order_repository,
+        correction_repository=correction_repository,
+        unit_of_work=SQLAlchemyUnitOfWork(db),
+    )
+
+    try:
+        handler.execute(
+            CorrectInvoiceCommand(
+                invoice_id=invoice_id,
+                folio=request.folio,
+                invoice_date=request.invoice_date,
+                total=request.total,
+                reason=request.reason,
+                corrected_by=current_user.id,
+            )
+        )
+    except InvoiceNotFoundError as error:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.get(
+    "/invoices/{invoice_id}/corrections",
+    response_model=list[InvoiceCorrectionResponse],
+)
+def list_invoice_corrections(
+    invoice_id: UUID,
+    invoice_repository: SQLAlchemyInvoiceRepository = Depends(
+        get_invoice_repository
+    ),
+    correction_repository: SQLAlchemyInvoiceCorrectionRepository = Depends(
+        get_invoice_correction_repository
+    ),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.OPERATOR, UserRole.VIEWER)
+    ),
+) -> list[InvoiceCorrectionResponse]:
+    invoice = invoice_repository.get_by_id(invoice_id)
+
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    corrections = correction_repository.list_by_invoice_id(invoice_id)
+
+    return [
+        InvoiceCorrectionResponse(
+            id=str(correction.id),
+            invoice_id=str(correction.invoice_id),
+            old_folio=correction.old_folio,
+            new_folio=correction.new_folio,
+            old_invoice_date=correction.old_invoice_date,
+            new_invoice_date=correction.new_invoice_date,
+            old_total=correction.old_total,
+            new_total=correction.new_total,
+            currency=correction.currency,
+            reason=correction.reason,
+            corrected_by=str(correction.corrected_by),
+            corrected_at=correction.corrected_at,
+        )
+        for correction in corrections
+    ]
