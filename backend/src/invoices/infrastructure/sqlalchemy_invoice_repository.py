@@ -70,7 +70,16 @@ class SQLAlchemyInvoiceRepository(InvoiceRepository):
             self._to_domain(model)
             for model in models
         ]
-
+    
+    def list_all(self) -> list[Invoice]:
+        statement = (
+            select(InvoiceModel.id)
+            .order_by(InvoiceModel.invoice_date.desc(), InvoiceModel.id.desc())
+        )
+        invoice_ids = self._session.scalars(statement).all()
+        invoices = [self.get_by_id(invoice_id) for invoice_id in invoice_ids]
+        return [invoice for invoice in invoices if invoice is not None]
+    
     @staticmethod
     def _to_domain(
         model: InvoiceModel,

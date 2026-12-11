@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Date, ForeignKey, Numeric, String, DateTime, func
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,10 +17,10 @@ class ExpenseModel(Base):
         primary_key=True,
     )
 
-    order_id: Mapped[UUID] = mapped_column(
+    order_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("orders.id"),
-        nullable=False,
+        nullable=True,
     )
 
     description: Mapped[str] = mapped_column(

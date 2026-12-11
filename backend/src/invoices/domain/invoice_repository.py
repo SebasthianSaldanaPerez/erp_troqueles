@@ -17,3 +17,7 @@ class InvoiceRepository(ABC):
     @abstractmethod
     def list_by_order_id(self, order_id: UUID) -> list[Invoice]:
         pass
+
+    @abstractmethod
+    def list_all(self) -> list[Invoice]:
+        pass

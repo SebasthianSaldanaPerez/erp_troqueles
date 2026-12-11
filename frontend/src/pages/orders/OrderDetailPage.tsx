@@ -45,6 +45,8 @@ import type { OrderItem } from "./ordersApi";
 import { useAuth } from "../../auth/AuthContext";
 
 import OrderRevisionsSection from "./OrderRevisionsSection";
+import OrderInvoicesSection from "./OrderInvoicesSection";
+import OrderFinancialSection from "./OrderFinancialSection";
 
 import {
   cancelOrder,
@@ -74,6 +76,8 @@ export default function OrderDetailPage() {
 
   const [loading, setLoading] =
     useState(true);
+
+  const [financialRefreshKey, setFinancialRefreshKey] = useState(0);  
 
   const [error, setError] =
     useState<string | null>(null);
@@ -646,12 +650,48 @@ useEffect(() => {
       <OrderExpensesSection
         orderId={order.id}
         currency={order.currency}
+        onChanged={() =>
+          setFinancialRefreshKey((value) => value + 1)
+        }
         canEdit={
           canEdit &&
           (order.status === "CREATED" ||
             order.status === "IN_PROGRESS")
         }
       />
+      <OrderInvoicesSection
+        orderId={order.id}
+        currency={order.currency}
+        orderTotal={order.total}
+        canEdit={
+          canEdit &&
+          order.status !== "CANCELLED"
+        }
+        onChanged={async () => {
+          try {
+            const updatedOrder = await getOrder(order.id);
+            setFinancialRefreshKey((value) => value + 1);
+            setOrder(updatedOrder);
+            setRefreshError(null);
+          } catch {
+            setRefreshError(
+              "Se actualizó la facturación, pero no se pudo refrescar la orden. Recarga la página.",
+            );
+          }
+        }}
+      />
+
+      <OrderFinancialSection
+        orderId={order.id}
+        billingStatus={order.billing_status}
+        canEdit={canEdit && order.status !== "CANCELLED"}
+        refreshKey={financialRefreshKey}
+        onPaid={async () => {
+          const updatedOrder = await getOrder(order.id);
+          setOrder(updatedOrder);
+          setRefreshError(null);
+        }}
+/>
 
       <ReviseOrderItemDialog
         open={Boolean(selectedItem)}

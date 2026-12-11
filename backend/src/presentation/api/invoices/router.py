@@ -12,6 +12,8 @@ from src.invoices.application.register_invoice.handler import (
 from src.invoices.infrastructure.sqlalchemy_invoice_repository import (
     SQLAlchemyInvoiceRepository,
 )
+from src.invoices.application.list_invoices.handler import ListInvoicesHandler
+from src.invoices.application.list_invoices.query import ListInvoicesQuery
 from src.orders.application.errors import OrderNotFoundError
 from src.orders.infrastructure.sqlalchemy_order_repository import (
     SQLAlchemyOrderRepository,
@@ -115,6 +117,23 @@ def register_invoice(
     return RegisterInvoiceResponse(
         id=str(invoice_id),
     )
+@router.get(
+    "/invoices",
+    response_model=list[InvoiceResponse],
+)
+def list_invoices(
+    repository: SQLAlchemyInvoiceRepository = Depends(get_invoice_repository),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> list[InvoiceResponse]:
+    handler = ListInvoicesHandler(repository)
+    invoices = handler.execute(ListInvoicesQuery())
+    return [invoice_to_response(invoice) for invoice in invoices]
 
 @router.get(
     "/orders/{order_id}/invoices",

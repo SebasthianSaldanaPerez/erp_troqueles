@@ -22,7 +22,7 @@ class ExpenseCategory(Enum):
 class Expense:
     def __init__(
         self,
-        order_id: UUID,
+        order_id: UUID | None,
         description: str,
         amount: Money,
         category: ExpenseCategory,
@@ -51,7 +51,7 @@ class Expense:
         return self._id
 
     @property
-    def order_id(self) -> UUID:
+    def order_id(self) -> UUID | None:
         return self._order_id
 
     @property

@@ -5,7 +5,11 @@ from src.presentation.api.expenses.schemas import ExpenseResponse
 def expense_to_response(expense: Expense) -> ExpenseResponse:
     return ExpenseResponse(
         id=str(expense.id),
-        order_id=str(expense.order_id),
+        order_id=(
+            str(expense.order_id)
+            if expense.order_id is not None
+            else None
+        ),
         description=expense.description,
         amount=expense.amount.amount,
         currency=expense.amount.currency,

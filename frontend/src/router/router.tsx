@@ -20,6 +20,8 @@ import QuotationDetailPage
 import OrderDetailPage
   from "../pages/orders/OrderDetailPage";
 import OrdersPage from "../pages/orders/OrdersPage";
+import InvoicesPage from "../pages/invoices/InvoicesPage";
+import ExpensesPage from "../pages/expenses/ExpensesPage";
   
 
 export const router = createBrowserRouter([
@@ -74,11 +76,11 @@ export const router = createBrowserRouter([
       },
       {
         path: "expenses",
-        element: <PlaceholderPage title="Gastos" />,
+        element: <ExpensesPage />,
       },
       {
         path: "invoices",
-        element: <PlaceholderPage title="Facturas" />,
+        element: <InvoicesPage />,
       },
       {
         path: "documents",

@@ -49,6 +49,7 @@ interface Props {
   orderId: string;
   currency: string;
   canEdit: boolean;
+  onChanged?: () => void;
 }
 
 function formatAmount(amount: number, currency: string): string {
@@ -71,6 +72,7 @@ export default function OrderExpensesSection({
   orderId,
   currency,
   canEdit,
+  onChanged,
 }: Props) {
   const [expenses, setExpenses] = useState<OrderExpense[]>([]);
   const [loading, setLoading] = useState(true);
@@ -264,6 +266,7 @@ export default function OrderExpensesSection({
   ): Promise<void> {
     const registered = await registerOrderExpense(orderId, data);
     setReloadKey((value) => value + 1);
+    onChanged?.();
     setRegistrationWarning(null);
 
     if (!file) {
@@ -294,6 +297,7 @@ export default function OrderExpensesSection({
       await cancelOrderExpense(expenseToCancel.id);
       setExpenseToCancel(null);
       setReloadKey((value) => value + 1);
+      onChanged?.();
       setSuccessMessage("Gasto cancelado correctamente.");
     } catch (err) {
       setActionError(

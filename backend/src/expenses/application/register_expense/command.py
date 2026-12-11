@@ -8,7 +8,7 @@ from src.expenses.domain.expense import ExpenseCategory
 
 @dataclass(frozen=True)
 class RegisterExpenseCommand:
-    order_id: UUID
+    order_id: UUID | None
     description: str
     amount: Decimal
     currency: str

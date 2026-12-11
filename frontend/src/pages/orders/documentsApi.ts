@@ -69,3 +69,25 @@ export async function archiveDocument(documentId: string): Promise<void> {
     throw new Error(`No se pudo archivar el documento: ${await response.text()}`);
   }
 }
+
+export async function uploadInvoiceDocument(
+  orderId: string,
+  invoiceId: string,
+  file: File,
+): Promise<{ id: string }> {
+  const data = new FormData();
+  data.append("document_type", "INVOICE");
+  data.append("invoice_id", invoiceId);
+  data.append("file", file);
+
+  const response = await apiRequest(`/orders/${orderId}/documents`, {
+    method: "POST",
+    body: data,
+  });
+
+  if (!response.ok) {
+    throw new Error(`No se pudo adjuntar el archivo de la factura: ${await response.text()}`);
+  }
+
+  return response.json();
+}

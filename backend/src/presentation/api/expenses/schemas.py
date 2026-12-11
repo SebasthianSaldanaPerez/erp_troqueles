@@ -22,7 +22,7 @@ class RegisterExpenseResponse(BaseModel):
 
 class ExpenseResponse(BaseModel):
     id: str
-    order_id: str
+    order_id: str | None
     description: str
     amount: Decimal
     currency: str
@@ -33,3 +33,17 @@ class ExpenseResponse(BaseModel):
     status: str
     created_by: str | None = None
     created_at: datetime | None = None
+
+class ExpenseTotalResponse(BaseModel):
+    scope: str
+    currency: str
+    amount: Decimal
+
+
+class CompanyExpensesPageResponse(BaseModel):
+    items: list[ExpenseResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    totals: list[ExpenseTotalResponse]
