@@ -1,10 +1,17 @@
 from datetime import date
+from sqlalchemy.exc import IntegrityError
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from src.expenses.application.correct_expense.command import CorrectExpenseCommand
+from src.expenses.infrastructure.sqlalchemy_expense_correction_repository import (
+    SQLAlchemyExpenseCorrectionRepository,
+)
+from src.expenses.application.correct_expense.handler import CorrectExpenseHandler
+from src.infrastructure.database.unit_of_work import SQLAlchemyUnitOfWork
 from src.expenses.application.list_company_expenses.handler import ListCompanyExpensesHandler
 from src.expenses.application.list_company_expenses.query import ListCompanyExpensesQuery
 from src.expenses.domain.expense import ExpenseCategory, ExpenseStatus
@@ -38,12 +45,15 @@ from src.orders.infrastructure.sqlalchemy_order_repository import (
 )
 from src.presentation.api.dependencies import (
     get_db,
+    get_expense_correction_repository,
     get_expense_repository,
     get_order_repository,
 )
 from src.presentation.api.expenses.mappers import expense_to_response
 from src.presentation.api.expenses.schemas import (
     CompanyExpensesPageResponse,
+    CorrectExpenseRequest,
+    ExpenseCorrectionResponse,
     ExpenseResponse,
     ExpenseTotalResponse,
     RegisterExpenseRequest,
@@ -321,3 +331,117 @@ def list_company_expenses(
             for summary in page_data.totals
         ],
     )
+
+@router.patch(
+    "/expenses/{expense_id}/correct",
+    status_code=204,
+)
+def correct_expense(
+    expense_id: UUID,
+    request: CorrectExpenseRequest,
+    db: Session = Depends(get_db),
+    expense_repository: SQLAlchemyExpenseRepository = Depends(
+        get_expense_repository
+    ),
+    correction_repository: SQLAlchemyExpenseCorrectionRepository = Depends(
+        get_expense_correction_repository
+    ),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.OPERATOR)
+    ),
+) -> None:
+    handler = CorrectExpenseHandler(
+        expense_repository=expense_repository,
+        correction_repository=correction_repository,
+        unit_of_work=SQLAlchemyUnitOfWork(db),
+    )
+
+    try:
+        handler.execute(
+            CorrectExpenseCommand(
+                expense_id=expense_id,
+                description=request.description,
+                amount=request.amount,
+                category=request.category,
+                expense_date=request.expense_date,
+                supplier_id=request.supplier_id,
+                notes=request.notes,
+                reason=request.reason,
+                corrected_by=current_user.id,
+            )
+        )
+    except ExpenseNotFoundError as error:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid referenced supplier or database constraint",
+        ) from error
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/expenses/{expense_id}/corrections",
+    response_model=list[ExpenseCorrectionResponse],
+)
+def list_expense_corrections(
+    expense_id: UUID,
+    expense_repository: SQLAlchemyExpenseRepository = Depends(
+        get_expense_repository
+    ),
+    correction_repository: SQLAlchemyExpenseCorrectionRepository = Depends(
+        get_expense_correction_repository
+    ),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.OPERATOR,
+            UserRole.VIEWER,
+        )
+    ),
+) -> list[ExpenseCorrectionResponse]:
+    expense = expense_repository.get_by_id(expense_id)
+
+    if expense is None:
+        raise HTTPException(status_code=404, detail="Expense not found")
+
+    corrections = correction_repository.list_by_expense_id(expense_id)
+
+    return [
+        ExpenseCorrectionResponse(
+            id=str(correction.id),
+            expense_id=str(correction.expense_id),
+            old_description=correction.old_description,
+            new_description=correction.new_description,
+            old_amount=correction.old_amount,
+            new_amount=correction.new_amount,
+            currency=correction.currency,
+            old_category=correction.old_category.value,
+            new_category=correction.new_category.value,
+            old_expense_date=correction.old_expense_date,
+            new_expense_date=correction.new_expense_date,
+            old_supplier_id=(
+                str(correction.old_supplier_id)
+                if correction.old_supplier_id is not None
+                else None
+            ),
+            new_supplier_id=(
+                str(correction.new_supplier_id)
+                if correction.new_supplier_id is not None
+                else None
+            ),
+            old_notes=correction.old_notes,
+            new_notes=correction.new_notes,
+            reason=correction.reason,
+            corrected_by=str(correction.corrected_by),
+            corrected_at=correction.corrected_at,
+        )
+        for correction in corrections
+    ]

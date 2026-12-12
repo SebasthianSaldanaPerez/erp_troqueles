@@ -29,6 +29,8 @@ import {
 
 import AddOutlined from "@mui/icons-material/AddOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import HistoryOutlined from "@mui/icons-material/HistoryOutlined";
 
 import { useNavigate } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
@@ -48,6 +50,8 @@ import {
   type CompanyExpensesPage,
 } from "./expensesApi";
 import RegisterGeneralExpenseDialog from "./RegisterGeneralExpenseDialog";
+import CorrectExpenseDialog from "../orders/CorrectExpenseDialog";
+import ExpenseCorrectionsDialog from "../orders/ExpenseCorrectionsDialog";
 import type { CompanyExpense } from "./expensesApi";
 
 type ScopeFilter = "ALL" | "ORDER" | "GENERAL";
@@ -117,6 +121,8 @@ export default function ExpensesPage() {
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [expenseToCorrect, setExpenseToCorrect] = useState<CompanyExpense | null>(null);
+  const [expenseForHistory, setExpenseForHistory] = useState<CompanyExpense | null>(null);
   const [expenseToCancel, setExpenseToCancel] = useState<CompanyExpense | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -359,7 +365,7 @@ export default function ExpensesPage() {
                   <TableCell>Categoría</TableCell>
                   <TableCell>Estado</TableCell>
                   <TableCell align="right">Importe</TableCell>
-                  {canEdit && <TableCell align="center">Acciones</TableCell>}
+                  <TableCell align="center">Acciones</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -399,9 +405,25 @@ export default function ExpensesPage() {
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       {formatMoney(expense.amount, expense.currency)}
                     </TableCell>
-                    {canEdit && (
-                      <TableCell align="center">
-                        {expense.order_id === null && expense.status === "REGISTERED" && (
+                    <TableCell align="center">
+                      <Box sx={{ display: "flex", justifyContent: "center", gap: 1, flexWrap: "wrap" }}>
+                        <Button
+                          size="small"
+                          startIcon={<HistoryOutlined />}
+                          onClick={() => setExpenseForHistory(expense)}
+                        >
+                          Historial
+                        </Button>
+                        {canEdit && expense.status === "REGISTERED" && (
+                          <Button
+                            size="small"
+                            startIcon={<EditOutlined />}
+                            onClick={() => setExpenseToCorrect(expense)}
+                          >
+                            Corregir
+                          </Button>
+                        )}
+                        {canEdit && expense.order_id === null && expense.status === "REGISTERED" && (
                           <Button
                             size="small"
                             color="error"
@@ -413,8 +435,8 @@ export default function ExpensesPage() {
                             Cancelar
                           </Button>
                         )}
-                      </TableCell>
-                    )}
+                      </Box>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -435,6 +457,26 @@ export default function ExpensesPage() {
           labelRowsPerPage="Registros por página"
         />
       </Paper>
+
+      <CorrectExpenseDialog
+        open={Boolean(expenseToCorrect)}
+        expense={expenseToCorrect}
+        suppliers={suppliers}
+        onClose={() => setExpenseToCorrect(null)}
+        onSaved={() => {
+          setExpenseToCorrect(null);
+          setPage(0);
+          setReloadKey((value) => value + 1);
+          setSuccess("Gasto corregido correctamente.");
+        }}
+      />
+
+      <ExpenseCorrectionsDialog
+        open={Boolean(expenseForHistory)}
+        expenseId={expenseForHistory?.id ?? null}
+        expenseDescription={expenseForHistory?.description ?? ""}
+        onClose={() => setExpenseForHistory(null)}
+      />
 
       <RegisterGeneralExpenseDialog
         open={registerOpen}

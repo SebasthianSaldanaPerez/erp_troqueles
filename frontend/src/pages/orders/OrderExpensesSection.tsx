@@ -25,6 +25,8 @@ import {
 
 import AddOutlined from "@mui/icons-material/AddOutlined";
 import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import HistoryOutlined from "@mui/icons-material/HistoryOutlined";
 
 import { getUserDisplay } from "../../api/usersApi";
 import { formatDateTime } from "../../utils/formatDateTime";
@@ -44,6 +46,8 @@ import {
 import RegisterExpenseDialog from "./RegisterExpenseDialog";
 import ExpenseDocumentsDialog from "./ExpenseDocumentsDialog";
 import { uploadExpenseDocument } from "./documentsApi";
+import CorrectExpenseDialog from "./CorrectExpenseDialog";
+import ExpenseCorrectionsDialog from "./ExpenseCorrectionsDialog";
 
 interface Props {
   orderId: string;
@@ -87,6 +91,8 @@ export default function OrderExpensesSection({
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [expenseForDocuments, setExpenseForDocuments] = useState<OrderExpense | null>(null);
+  const [expenseToCorrect, setExpenseToCorrect] = useState<OrderExpense | null>(null);
+  const [expenseForHistory, setExpenseForHistory] = useState<OrderExpense | null>(null);
   const [expenseToCancel, setExpenseToCancel] =
     useState<OrderExpense | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -413,7 +419,7 @@ export default function OrderExpensesSection({
                 <TableCell>Estado</TableCell>
                 <TableCell align="right">Importe</TableCell>
                 <TableCell align="center">Comprobantes</TableCell>
-                {canEdit && <TableCell align="center">Acciones</TableCell>}
+                <TableCell align="center">Acciones</TableCell>
               </TableRow>
             </TableHead>
 
@@ -491,22 +497,38 @@ export default function OrderExpensesSection({
                       Ver archivos
                     </Button>
                   </TableCell>
-                  {canEdit && (
-                    <TableCell align="center">
-                      {expense.status !== "CANCELLED" && (
-                        <Button
-                          size="small"
-                          color="error"
-                          onClick={() => {
-                            setActionError(null);
-                            setExpenseToCancel(expense);
-                          }}
-                        >
-                          Cancelar
-                        </Button>
+                  <TableCell align="center">
+                    <Box sx={{ display: "flex", justifyContent: "center", gap: 1, flexWrap: "wrap" }}>
+                      <Button
+                        size="small"
+                        startIcon={<HistoryOutlined />}
+                        onClick={() => setExpenseForHistory(expense)}
+                      >
+                        Historial
+                      </Button>
+                      {canEdit && expense.status === "REGISTERED" && (
+                        <>
+                          <Button
+                            size="small"
+                            startIcon={<EditOutlined />}
+                            onClick={() => setExpenseToCorrect(expense)}
+                          >
+                            Corregir
+                          </Button>
+                          <Button
+                            size="small"
+                            color="error"
+                            onClick={() => {
+                              setActionError(null);
+                              setExpenseToCancel(expense);
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                        </>
                       )}
-                    </TableCell>
-                  )}
+                    </Box>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -530,6 +552,26 @@ export default function OrderExpensesSection({
           {formatAmount(total, currency)}
         </Typography>
       </Box>
+
+      <CorrectExpenseDialog
+        open={Boolean(expenseToCorrect)}
+        expense={expenseToCorrect}
+        suppliers={suppliers}
+        onClose={() => setExpenseToCorrect(null)}
+        onSaved={() => {
+          setExpenseToCorrect(null);
+          setReloadKey((value) => value + 1);
+          onChanged?.();
+          setSuccessMessage("Gasto corregido correctamente.");
+        }}
+      />
+
+      <ExpenseCorrectionsDialog
+        open={Boolean(expenseForHistory)}
+        expenseId={expenseForHistory?.id ?? null}
+        expenseDescription={expenseForHistory?.description ?? ""}
+        onClose={() => setExpenseForHistory(null)}
+      />
 
       <ExpenseDocumentsDialog
         open={Boolean(expenseForDocuments)}
