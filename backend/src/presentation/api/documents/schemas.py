@@ -9,7 +9,7 @@ class UploadDocumentResponse(BaseModel):
 
 class DocumentResponse(BaseModel):
     id: str
-    order_id: str
+    order_id: str | None = None
     filename: str
     mime_type: str
     size: int
@@ -20,3 +20,14 @@ class DocumentResponse(BaseModel):
     invoice_id: str | None = None
     uploaded_at: datetime | None = None
 
+class CompanyDocumentResponse(DocumentResponse):
+    expense_description: str | None = None
+    invoice_folio: str | None = None
+
+
+class CompanyDocumentsPageResponse(BaseModel):
+    items: list[CompanyDocumentResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int

@@ -22,7 +22,7 @@ class DocumentType(Enum):
 class Document:
     def __init__(
         self,
-        order_id: UUID,
+        order_id: UUID | None,
         filename: str,
         object_key: str,
         mime_type: str,
@@ -35,6 +35,14 @@ class Document:
         invoice_id: UUID | None = None,
         uploaded_at: datetime | None = None,
     ):
+        if order_id is None and (
+            expense_id is None
+            or invoice_id is not None
+            or document_type != DocumentType.EXPENSE_RECEIPT
+        ):
+            raise ValueError(
+                "A document without an order must belong to a general expense"
+    )
         if expense_id is not None and invoice_id is not None:
             raise ValueError(
                 "Document cannot belong to an expense and an invoice simultaneously"
@@ -90,7 +98,7 @@ class Document:
         return self._status
 
     @property
-    def order_id(self) -> UUID:
+    def order_id(self) -> UUID | None:
         return self._order_id
 
     @property

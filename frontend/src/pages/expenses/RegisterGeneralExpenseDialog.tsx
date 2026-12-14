@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -11,7 +12,14 @@ import {
   MenuItem,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
+
+import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
+import {
+  EXPENSE_DOCUMENT_ACCEPT,
+  validateExpenseDocumentFile,
+} from "../orders/documentsApi";
 
 import type { Supplier } from "../suppliers/types";
 import {
@@ -24,7 +32,7 @@ interface Props {
   open: boolean;
   suppliers: Supplier[];
   onClose: () => void;
-  onConfirm: (data: RegisterExpenseRequest) => Promise<void>;
+  onConfirm: (data: RegisterExpenseRequest, file: File | null) => Promise<void>;
 }
 
 function localToday(): string {
@@ -53,6 +61,7 @@ export default function RegisterGeneralExpenseDialog({
   const [expenseDate, setExpenseDate] = useState(localToday);
   const [supplierId, setSupplierId] = useState("");
   const [notes, setNotes] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +74,7 @@ export default function RegisterGeneralExpenseDialog({
     setExpenseDate(localToday());
     setSupplierId("");
     setNotes("");
+    setFile(null);
     setError(null);
   }, [open]);
 
@@ -90,6 +100,14 @@ export default function RegisterGeneralExpenseDialog({
       return;
     }
 
+    if (file) {
+      const validationError = validateExpenseDocumentFile(file);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
+
     if (saving) return;
 
     setSaving(true);
@@ -104,7 +122,7 @@ export default function RegisterGeneralExpenseDialog({
         expense_date: expenseDate,
         supplier_id: supplierId || null,
         notes: notes.trim() || null,
-      });
+      }, file);
       onClose();
     } catch (err) {
       setError(
@@ -180,6 +198,46 @@ export default function RegisterGeneralExpenseDialog({
               onChange={(event) => setNotes(event.target.value)}
               multiline minRows={2} fullWidth disabled={saving}
             />
+            <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+              <Stack spacing={1}>
+                <Typography sx={{ fontWeight: 600 }}>Comprobante (opcional)</Typography>
+                <Button
+                  component="label"
+                  variant="outlined"
+                  startIcon={<AttachFileOutlined />}
+                  disabled={saving}
+                >
+                  {file ? "Cambiar comprobante" : "Seleccionar comprobante"}
+                  <input
+                    type="file"
+                    accept={EXPENSE_DOCUMENT_ACCEPT}
+                    hidden
+                    disabled={saving}
+                    onChange={(event) => {
+                      const selected = event.target.files?.[0];
+                      event.target.value = "";
+                      if (!selected) return;
+                      const validationError = validateExpenseDocumentFile(selected);
+                      setFile(selected);
+                      setError(validationError);
+                    }}
+                  />
+                </Button>
+                {file && (
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                    <Typography variant="body2" sx={{ flex: 1, overflowWrap: "anywhere" }}>
+                      {file.name}
+                    </Typography>
+                    <Button size="small" disabled={saving} onClick={() => { setFile(null); setError(null); }}>
+                      Quitar
+                    </Button>
+                  </Stack>
+                )}
+                <Typography variant="caption" color="text.secondary">
+                  PDF, JPG, PNG o WEBP, máximo 20 MB. También puedes adjuntar archivos después.
+                </Typography>
+              </Stack>
+            </Box>
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 3, pt: 1 }}>

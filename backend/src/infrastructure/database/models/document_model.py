@@ -24,6 +24,10 @@ class DocumentModel(Base):
             "expense_id IS NULL OR invoice_id IS NULL",
             name="ck_documents_single_target",
         ),
+        CheckConstraint(
+            "order_id IS NOT NULL OR (expense_id IS NOT NULL AND invoice_id IS NULL AND document_type = 'EXPENSE_RECEIPT')",
+            name="ck_documents_valid_owner",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -72,10 +76,10 @@ class DocumentModel(Base):
         nullable=False,
     )
 
-    order_id: Mapped[UUID] = mapped_column(
+    order_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("orders.id"),
-        nullable=False,
+        nullable=True,
     )
 
     expense_id: Mapped[UUID | None] = mapped_column(

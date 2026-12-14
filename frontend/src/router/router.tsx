@@ -22,6 +22,7 @@ import OrderDetailPage
 import OrdersPage from "../pages/orders/OrdersPage";
 import InvoicesPage from "../pages/invoices/InvoicesPage";
 import ExpensesPage from "../pages/expenses/ExpensesPage";
+import DocumentsPage from "../pages/documents/DocumentsPage";
   
 
 export const router = createBrowserRouter([
@@ -84,7 +85,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "documents",
-        element: <PlaceholderPage title="Documentos" />,
+        element: <DocumentsPage />,
       },
       {
         path: "users",

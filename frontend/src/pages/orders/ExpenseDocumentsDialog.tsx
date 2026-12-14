@@ -26,21 +26,22 @@ import { formatDateTime } from "../../utils/formatDateTime";
 import {
   archiveDocument,
   getDocumentBlob,
-  getOrderDocuments,
-  uploadExpenseDocument,
+  getExpenseDocuments,
+  uploadExpenseReceipt,
+  validateExpenseDocumentFile,
+  EXPENSE_DOCUMENT_ACCEPT,
   type OrderDocument,
 } from "./documentsApi";
 
 interface Props {
   open: boolean;
-  orderId: string;
+  orderId?: string;
   expenseId: string | null;
   expenseDescription: string;
   canUpload: boolean;
   onClose: () => void;
 }
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const ALLOWED_TYPES = [
   "application/pdf",
   "image/jpeg",
@@ -61,7 +62,6 @@ function canPreview(document: OrderDocument): boolean {
 
 export default function ExpenseDocumentsDialog({
   open,
-  orderId,
   expenseId,
   expenseDescription,
   canUpload,
@@ -81,6 +81,7 @@ export default function ExpenseDocumentsDialog({
   useEffect(() => {
     if (!open || !expenseId) return;
 
+    const targetId = expenseId;
     let active = true;
 
     async function loadDocuments() {
@@ -88,11 +89,11 @@ export default function ExpenseDocumentsDialog({
       setError(null);
 
       try {
-        const all = await getOrderDocuments(orderId);
+        const all = await getExpenseDocuments(targetId);
         if (!active) return;
 
         const related = all
-          .filter((document) => document.expense_id === expenseId)
+          .filter((document) => document.expense_id === targetId)
           .sort((a, b) => (b.uploaded_at ?? "").localeCompare(a.uploaded_at ?? ""));
 
         setDocuments(related);
@@ -124,7 +125,7 @@ export default function ExpenseDocumentsDialog({
     return () => {
       active = false;
     };
-  }, [open, expenseId, orderId, reloadKey]);
+  }, [open, expenseId, reloadKey]);
 
   useEffect(() => {
     if (open) return;
@@ -137,15 +138,11 @@ export default function ExpenseDocumentsDialog({
   }, [open]);
 
   async function handleUpload(): Promise<void> {
-    if (!file || !expenseId || saving) return;
+    if (!canUpload || !file || !expenseId || saving || actionId) return;
 
-    if (file.size === 0 || file.size > MAX_FILE_SIZE) {
-      setError("El archivo debe tener contenido y pesar como máximo 20 MB.");
-      return;
-    }
-
-    if (!ALLOWED_TYPES.includes(file.type.toLowerCase())) {
-      setError("Solo se permiten PDF, JPG, PNG o WEBP.");
+    const validationError = validateExpenseDocumentFile(file);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -154,7 +151,7 @@ export default function ExpenseDocumentsDialog({
     setSuccess(null);
 
     try {
-      await uploadExpenseDocument(orderId, expenseId, file);
+      await uploadExpenseReceipt(expenseId, file);
       setFile(null);
       setSuccess("Comprobante adjuntado correctamente.");
       setReloadKey((value) => value + 1);
@@ -212,7 +209,7 @@ export default function ExpenseDocumentsDialog({
   }
 
   async function handleArchive(): Promise<void> {
-    if (!archiveTarget || actionId) return;
+    if (!canUpload || !archiveTarget || actionId || saving) return;
     setActionId(archiveTarget.id);
     setError(null);
 
@@ -258,15 +255,29 @@ export default function ExpenseDocumentsDialog({
                 Seleccionar comprobante
                 <input
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  accept={EXPENSE_DOCUMENT_ACCEPT}
                   hidden
-                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const selected = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!selected) return;
+                    const validationError = validateExpenseDocumentFile(selected);
+                    setFile(validationError ? null : selected);
+                    setError(validationError);
+                    setSuccess(null);
+                  }}
                 />
               </Button>
               {file && (
-                <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-                  {file.name} ({formatSize(file.size)})
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                  <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                    {file.name} ({formatSize(file.size)})
+                  </Typography>
+                  <Button size="small" disabled={busy} onClick={() => setFile(null)}>
+                    Quitar
+                  </Button>
+                </Box>
               )}
               <Button
                 variant="contained"
@@ -291,6 +302,10 @@ export default function ExpenseDocumentsDialog({
             <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
               <CircularProgress size={28} />
             </Box>
+          ) : error && documents.length === 0 ? (
+            <Button onClick={() => setReloadKey((value) => value + 1)} disabled={busy}>
+              Reintentar consulta
+            </Button>
           ) : documents.length === 0 ? (
             <Typography color="text.secondary">
               Este gasto todavía no tiene comprobantes.

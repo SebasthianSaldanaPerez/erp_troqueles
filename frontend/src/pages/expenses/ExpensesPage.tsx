@@ -31,6 +31,7 @@ import AddOutlined from "@mui/icons-material/AddOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import EditOutlined from "@mui/icons-material/EditOutlined";
 import HistoryOutlined from "@mui/icons-material/HistoryOutlined";
+import AttachFileOutlined from "@mui/icons-material/AttachFileOutlined";
 
 import { useNavigate } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
@@ -53,6 +54,15 @@ import RegisterGeneralExpenseDialog from "./RegisterGeneralExpenseDialog";
 import CorrectExpenseDialog from "../orders/CorrectExpenseDialog";
 import ExpenseCorrectionsDialog from "../orders/ExpenseCorrectionsDialog";
 import type { CompanyExpense } from "./expensesApi";
+import ExpenseDocumentsDialog from "../orders/ExpenseDocumentsDialog";
+import { uploadExpenseReceipt } from "../orders/documentsApi";
+
+type DocumentTarget = Pick<CompanyExpense, "id" | "description" | "order_id" | "status">;
+
+type UploadWarning = {
+  target: DocumentTarget;
+  message: string;
+};
 
 type ScopeFilter = "ALL" | "ORDER" | "GENERAL";
 type PeriodFilter = "MONTH" | "ALL" | "CUSTOM";
@@ -120,6 +130,8 @@ export default function ExpensesPage() {
   const [supplierFilter, setSupplierFilter] = useState("");
 
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [expenseForDocuments, setExpenseForDocuments] = useState<DocumentTarget | null>(null);
+  const [uploadWarning, setUploadWarning] = useState<UploadWarning | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [expenseToCorrect, setExpenseToCorrect] = useState<CompanyExpense | null>(null);
   const [expenseForHistory, setExpenseForHistory] = useState<CompanyExpense | null>(null);
@@ -206,11 +218,32 @@ export default function ExpensesPage() {
     suppliers.map((supplier) => [supplier.id, supplier.name]),
   );
 
-  async function handleRegister(values: RegisterExpenseRequest): Promise<void> {
-    await registerGeneralExpense(values);
+  async function handleRegister(values: RegisterExpenseRequest, file: File | null): Promise<void> {
+    const created = await registerGeneralExpense(values);
+    const target: DocumentTarget = {
+      id: created.id,
+      description: values.description,
+      order_id: null,
+      status: "REGISTERED",
+    };
+
+    if (file) {
+      try {
+        await uploadExpenseReceipt(created.id, file);
+        setSuccess("Gasto general y comprobante registrados correctamente.");
+      } catch (err) {
+        setUploadWarning({
+          target,
+          message: err instanceof Error ? err.message : "No se pudo subir el comprobante.",
+        });
+        setSuccess(null);
+      }
+    } else {
+      setSuccess("Gasto general registrado correctamente.");
+    }
+
     setPage(0);
     setReloadKey((value) => value + 1);
-    setSuccess("Gasto general registrado correctamente.");
   }
 
   async function handleCancel(): Promise<void> {
@@ -255,6 +288,28 @@ export default function ExpensesPage() {
           </Button>
         )}
       </Box>
+
+      {uploadWarning && (
+        <Alert
+          severity="warning"
+          onClose={() => setUploadWarning(null)}
+          action={(
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                const current = data?.items.find((item) => item.id === uploadWarning.target.id);
+                setExpenseForDocuments(current ?? uploadWarning.target);
+                setUploadWarning(null);
+              }}
+            >
+              Ver archivos
+            </Button>
+          )}
+        >
+          El gasto «{uploadWarning.target.description}» ya quedó registrado, pero no se confirmó la subida del comprobante. No lo registres otra vez. Consulta sus archivos y, si no aparece, vuelve a adjuntarlo. {uploadWarning.message}
+        </Alert>
+      )}
 
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="h2" sx={{ mb: 2 }}>Resumen de gastos vigentes</Typography>
@@ -409,6 +464,13 @@ export default function ExpensesPage() {
                       <Box sx={{ display: "flex", justifyContent: "center", gap: 1, flexWrap: "wrap" }}>
                         <Button
                           size="small"
+                          startIcon={<AttachFileOutlined />}
+                          onClick={() => setExpenseForDocuments(expense)}
+                        >
+                          Ver archivos
+                        </Button>
+                        <Button
+                          size="small"
                           startIcon={<HistoryOutlined />}
                           onClick={() => setExpenseForHistory(expense)}
                         >
@@ -476,6 +538,15 @@ export default function ExpensesPage() {
         expenseId={expenseForHistory?.id ?? null}
         expenseDescription={expenseForHistory?.description ?? ""}
         onClose={() => setExpenseForHistory(null)}
+      />
+
+      <ExpenseDocumentsDialog
+        key={expenseForDocuments?.id ?? "no-expense"}
+        open={Boolean(expenseForDocuments)}
+        expenseId={expenseForDocuments?.id ?? null}
+        expenseDescription={expenseForDocuments?.description ?? ""}
+        canUpload={canEdit && expenseForDocuments?.order_id === null && expenseForDocuments?.status === "REGISTERED"}
+        onClose={() => setExpenseForDocuments(null)}
       />
 
       <RegisterGeneralExpenseDialog

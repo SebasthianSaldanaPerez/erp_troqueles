@@ -1,8 +1,6 @@
 from uuid import UUID, uuid4
 
-from src.documents.application.errors import (
-    DocumentTargetNotFoundError,
-)
+from src.documents.application.errors import DocumentTargetNotFoundError
 from src.documents.application.file_storage import FileStorage
 from src.documents.domain.document import Document, DocumentType
 from src.documents.domain.document_repository import DocumentRepository
@@ -15,7 +13,6 @@ from .command import UploadOrderDocumentCommand
 
 
 class UploadOrderDocumentHandler:
-
     def __init__(
         self,
         order_repository: OrderRepository,
@@ -32,76 +29,45 @@ class UploadOrderDocumentHandler:
 
     def execute(self, command: UploadOrderDocumentCommand) -> UUID:
         if command.expense_id is not None and command.invoice_id is not None:
-            raise ValueError(
-                "Document cannot belong to an expense and an invoice simultaneously"
-            )
+            raise ValueError("Document cannot belong to an expense and an invoice simultaneously")
 
-        order = self._order_repository.get_by_id(command.order_id)
-
-        if order is None:
-            raise OrderNotFoundError(
-                f"Order {command.order_id} was not found"
-            )
+        if command.order_id is None:
+            if command.expense_id is None or command.invoice_id is not None:
+                raise ValueError("A document without an order must belong to a general expense")
+        else:
+            order = self._order_repository.get_by_id(command.order_id)
+            if order is None:
+                raise OrderNotFoundError(f"Order {command.order_id} was not found")
 
         if command.expense_id is not None:
-            expense = self._expense_repository.get_by_id(
-                command.expense_id
-            )
-
+            expense = self._expense_repository.get_by_id(command.expense_id)
             if expense is None:
-                raise DocumentTargetNotFoundError(
-                    "Expense not found"
-                )
-
+                raise DocumentTargetNotFoundError("Expense not found")
             if expense.order_id != command.order_id:
-                raise ValueError(
-                    "Expense does not belong to the selected order"
-                )
-
+                raise ValueError("Expense does not belong to the selected order")
             if command.document_type != DocumentType.EXPENSE_RECEIPT:
-                raise ValueError(
-                    "Expense documents must use EXPENSE_RECEIPT"
-                )
+                raise ValueError("Expense documents must use EXPENSE_RECEIPT")
 
         if command.invoice_id is not None:
-            invoice = self._invoice_repository.get_by_id(
-                command.invoice_id
-            )
-
+            invoice = self._invoice_repository.get_by_id(command.invoice_id)
             if invoice is None:
-                raise DocumentTargetNotFoundError(
-                    "Invoice not found"
-                )
-
+                raise DocumentTargetNotFoundError("Invoice not found")
             if invoice.order_id != command.order_id:
-                raise ValueError(
-                    "Invoice does not belong to the selected order"
-                )
-
+                raise ValueError("Invoice does not belong to the selected order")
             if command.document_type != DocumentType.INVOICE:
-                raise ValueError(
-                    "Invoice documents must use INVOICE"
-                )
+                raise ValueError("Invoice documents must use INVOICE")
 
-        filename = (
-            command.filename
-            .replace("\\", "/")
-            .split("/")[-1]
-            .strip()
-        )
-
+        filename = command.filename.replace("\\", "/").split("/")[-1].strip()
         if not filename or len(filename) > 255:
             raise ValueError("Invalid document filename")
-
         if not command.content:
             raise ValueError("Document cannot be empty")
 
         document_id = uuid4()
-
-        object_key = (
-            f"orders/{command.order_id}/"
-            f"{document_id}-{filename}"
-        )
+        if command.order_id is None:
+            object_key = f"expenses/{command.expense_id}/{document_id}"
+        else:
+            object_key = f"orders/{command.order_id}/{document_id}-{filename}"
 
         document = Document(
             document_id=document_id,
@@ -121,7 +87,5 @@ class UploadOrderDocumentHandler:
             content=command.content,
             content_type=command.mime_type,
         )
-
         self._document_repository.save(document)
-
         return document.id

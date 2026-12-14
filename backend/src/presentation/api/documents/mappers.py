@@ -7,7 +7,11 @@ def document_to_response(
 ) -> DocumentResponse:
     return DocumentResponse(
         id=str(document.id),
-        order_id=str(document.order_id),
+        order_id=(
+            str(document.order_id)
+            if document.order_id is not None
+            else None
+        ),
         filename=document.filename,
         mime_type=document.mime_type,
         size=document.size,

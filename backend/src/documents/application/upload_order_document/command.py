@@ -6,7 +6,7 @@ from src.documents.domain.document import DocumentType
 
 @dataclass(frozen=True)
 class UploadOrderDocumentCommand:
-    order_id: UUID
+    order_id: UUID | None
     filename: str
     content: bytes
     mime_type: str
