@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from src.infrastructure.database.models.user_model import UserModel
@@ -85,6 +85,83 @@ class SQLAlchemyUserRepository(UserRepository):
             self._to_domain(model)
             for model in models
         ]
+
+    def list_page(
+        self,
+        *,
+        page: int,
+        page_size: int,
+        search: str | None = None,
+        role: UserRole | None = None,
+        status: UserStatus | None = None,
+    ) -> tuple[list[User], int]:
+        filters = []
+        term = (search or "").strip().lower()
+
+        if term:
+            filters.append(
+                or_(
+                    func.lower(UserModel.name).contains(
+                        term,
+                        autoescape=True,
+                    ),
+                    func.lower(UserModel.email).contains(
+                        term,
+                        autoescape=True,
+                    ),
+                )
+            )
+
+        if role is not None:
+            filters.append(UserModel.role == role.value)
+
+        if status is not None:
+            filters.append(UserModel.status == status.value)
+
+        total_statement = (
+            select(func.count())
+            .select_from(UserModel)
+            .where(*filters)
+        )
+
+        total = self._session.scalar(total_statement) or 0
+
+        statement = (
+            select(UserModel)
+            .where(*filters)
+            .order_by(
+                func.lower(UserModel.name),
+                UserModel.id,
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+
+        models = self._session.scalars(statement).all()
+
+        return [
+            self._to_domain(model)
+            for model in models
+        ], total
+
+    def get_by_ids_for_update(
+        self,
+        user_ids: tuple[UUID, ...],
+    ) -> dict[UUID, User]:
+        statement = (
+            select(UserModel)
+            .where(UserModel.id.in_(user_ids))
+            .order_by(UserModel.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        models = self._session.scalars(statement).all()
+
+        return {
+            model.id: self._to_domain(model)
+            for model in models
+        }
 
     @staticmethod
     def _to_domain(

@@ -8,3 +8,4 @@ from src.users.domain.user import UserRole
 class ChangeUserRoleCommand:
     user_id: UUID
     new_role: UserRole
+    actor_id: UUID

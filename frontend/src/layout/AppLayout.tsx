@@ -156,14 +156,6 @@ export default function AppLayout() {
         }}
       >
         <Toolbar>
-          <Typography
-            variant="h3"
-            sx={{
-              fontWeight: 700,
-            }}
-          >
-            Troqueles ERP
-          </Typography>
 
           <Box sx={{ flexGrow: 1 }} />
 

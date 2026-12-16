@@ -11,3 +11,6 @@ class InvalidCredentialsError(Exception):
 
 class InactiveUserError(Exception):
     pass
+
+class UserAdministrationForbiddenError(Exception):
+    pass

@@ -65,6 +65,30 @@ class User:
     def change_role(self, new_role: UserRole) -> None:
         self._role = new_role
 
+    def update_profile(
+        self,
+        name: str,
+        email: Email,
+    ) -> None:
+        validated_name = self._validate_name(name)
+
+        if len(validated_name) > 255:
+            raise ValueError("User name cannot exceed 255 characters")
+
+        if len(email.value) > 255:
+            raise ValueError("User email cannot exceed 255 characters")
+
+        self._name = validated_name
+        self._email = email
+
+    def change_password_hash(
+        self,
+        password_hash: str,
+    ) -> None:
+        self._password_hash = self._validate_password_hash(
+            password_hash
+        )
+
     @staticmethod
     def _validate_name(name: str) -> str:
         if not name or not name.strip():

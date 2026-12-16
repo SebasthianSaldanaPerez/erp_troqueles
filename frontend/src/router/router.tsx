@@ -1,6 +1,5 @@
 import { createBrowserRouter } from "react-router";
 
-import PlaceholderPage from "../components/PlaceholderPage";
 import AppLayout from "../layout/AppLayout";
 import HomePage from "../pages/home/HomePage";
 import LoginPage from "../pages/login/LoginPage";
@@ -23,6 +22,7 @@ import OrdersPage from "../pages/orders/OrdersPage";
 import InvoicesPage from "../pages/invoices/InvoicesPage";
 import ExpensesPage from "../pages/expenses/ExpensesPage";
 import DocumentsPage from "../pages/documents/DocumentsPage";
+import UsersPage from "../pages/users/UsersPage";
   
 
 export const router = createBrowserRouter([
@@ -90,7 +90,7 @@ export const router = createBrowserRouter([
       {
         path: "users",
         element: (<AdminRoute>
-          <PlaceholderPage title="Usuarios" />
+          <UsersPage />
         </AdminRoute>),
       },
     ],
