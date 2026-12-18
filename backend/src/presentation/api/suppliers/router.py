@@ -1,8 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from typing import Literal
 
+from src.infrastructure.database.sqlalchemy_list_reader import SQLAlchemyListReader
+from src.presentation.api.page_responses import PageResponse
+from src.shared.application.list_pages import ListPageHandler, PageQuery, SupplierListItem
 from src.presentation.api.dependencies import (
     get_db,
     get_supplier_repository,
@@ -210,6 +214,25 @@ def list_suppliers(
         for supplier in suppliers
     ]
 
+@router.get("/page", response_model=PageResponse[SupplierListItem])
+def list_suppliers_page(
+    page: int = Query(1, ge=1, le=1_000_000),
+    page_size: int = Query(25, ge=1, le=100),
+    search: str | None = Query(None, max_length=255),
+    status: Literal["ACTIVE", "INACTIVE"] | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.OPERATOR, UserRole.VIEWER)),
+) -> PageResponse[SupplierListItem]:
+    try:
+        query = PageQuery(
+            page=page, page_size=page_size, search=search, status=status,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    handler = ListPageHandler(SQLAlchemyListReader(db).list_suppliers)
+    result = handler.execute(query)
+    return PageResponse[SupplierListItem].from_page(result)
 
 @router.get(
     "/{supplier_id}",
@@ -644,3 +667,4 @@ def change_supplier_notes(
     except Exception:
         db.rollback()
         raise
+

@@ -1,12 +1,18 @@
+from datetime import date
+from decimal import Decimal
 from io import BytesIO
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 
+from src.infrastructure.database.sqlalchemy_list_reader import SQLAlchemyListReader
+from src.presentation.api.page_responses import PageResponse
+from src.shared.application.list_pages import ListPageHandler, PageQuery, QuotationListItem
 from src.quotations.infrastructure.pdf.quotation_pdf_generator import QuotationPdfData, QuotationPdfItem, generate_quotation_pdf
 from src.customers.infrastructure.sqlalchemy_customer_repository import SQLAlchemyCustomerRepository
 from src.orders.infrastructure.sqlalchemy_order_revision_repository import SQLAlchemyOrderRevisionRepository
@@ -208,6 +214,33 @@ def list_quotations(
         quotation_to_response(quotation)
         for quotation in quotations
     ]
+
+@router.get("/page", response_model=PageResponse[QuotationListItem])
+def list_quotations_page(
+    page: int = Query(1, ge=1, le=1_000_000),
+    page_size: int = Query(25, ge=1, le=100),
+    search: str | None = Query(None, max_length=255),
+    status: Literal["DRAFT", "SENT", "ACCEPTED", "REJECTED", "CANCELLED"] | None = Query(None),
+    customer_id: UUID | None = Query(None),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    min_total: Decimal | None = Query(None, ge=0),
+    max_total: Decimal | None = Query(None, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.OPERATOR, UserRole.VIEWER)),
+) -> PageResponse[QuotationListItem]:
+    try:
+        query = PageQuery(
+            page=page, page_size=page_size, search=search, status=status,
+            customer_id=customer_id, date_from=date_from, date_to=date_to,
+            min_total=min_total, max_total=max_total,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    handler = ListPageHandler(SQLAlchemyListReader(db).list_quotations)
+    result = handler.execute(query)
+    return PageResponse[QuotationListItem].from_page(result)
 
 @router.get(
     "/{quotation_id}",
@@ -970,3 +1003,4 @@ def download_quotation_pdf(
             "Cache-Control": "private, no-store",
         },
     )
+

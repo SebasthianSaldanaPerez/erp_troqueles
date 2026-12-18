@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   Alert,
@@ -22,11 +22,22 @@ import AddOutlined from "@mui/icons-material/AddOutlined";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "../../auth/AuthContext";
-import { getCustomer } from "../customers/customersApi";
 import { formatDateTime } from "../../utils/formatDateTime";
 import CreateQuotationDialog from "./CreateQuotationDialog";
-import { getQuotations } from "./quotationsApi";
-import type { Quotation } from "./types";
+import type { QuotationListItem } from "../../api/paginatedListsApi";
+import { usePaginatedList, validateFinancialFilters } from "../../hooks/usePaginatedList";
+import ListPagination from "../../components/ListPagination";
+import CustomerPageFilter from "../../components/CustomerPageFilter";
+
+const EMPTY_FILTERS = {
+  search: "",
+  customer_id: "",
+  status: "ALL",
+  date_from: "",
+  date_to: "",
+  min_total: "",
+  max_total: "",
+};
 
 export default function QuotationsPage() {
   const navigate = useNavigate();
@@ -36,154 +47,16 @@ export default function QuotationsPage() {
     user?.role === "ADMIN" || user?.role === "OPERATOR";
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [quotations, setQuotations] = useState<Quotation[]>([]);
-  const [customerNames, setCustomerNames] = useState<Record<string, string | null>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    filters, setFilter, clearFilters, page, setPage, pageSize, changePageSize,
+    data, loading, error, refresh,
+  } = usePaginatedList<QuotationListItem, typeof EMPTY_FILTERS>(
+    "/quotations/page", EMPTY_FILTERS, validateFinancialFilters,
+  );
 
-  const [search, setSearch] = useState("");
-  const [customerFilter, setCustomerFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [minTotal, setMinTotal] = useState("");
-  const [maxTotal, setMaxTotal] = useState("");
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadQuotations() {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const data = await getQuotations();
-
-        if (!active) {
-          return;
-        }
-
-        setQuotations(data);
-        setLoading(false);
-
-        const customerIds = [...new Set(data.map((quotation) => quotation.customer_id))];
-
-        const customers = await Promise.all(
-          customerIds.map(async (customerId) => {
-            try {
-              const customer = await getCustomer(customerId);
-              return { id: customerId, name: customer.business_name };
-            } catch {
-              return { id: customerId, name: null };
-            }
-          }),
-        );
-
-        if (!active) {
-          return;
-        }
-
-        const names: Record<string, string | null> = {};
-
-        for (const customer of customers) {
-          names[customer.id] = customer.name;
-        }
-
-        setCustomerNames(names);
-      } catch {
-        if (active) {
-          setError("No se pudieron cargar las cotizaciones.");
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadQuotations();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const customerIds = [...new Set(quotations.map((quotation) => quotation.customer_id))]
-    .sort((a, b) =>
-      (customerNames[a] ?? a).localeCompare(customerNames[b] ?? b, "es"),
-    );
-
-  const filteredQuotations = quotations
-    .filter((quotation) => {
-      const searchText = search.trim().toLowerCase();
-      const customerName = customerNames[quotation.customer_id] ?? "";
-      const localDate = getLocalDate(quotation.created_at);
-      const total = Number(quotation.total);
-
-      const matchesSearch =
-        !searchText ||
-        quotation.id.toLowerCase().includes(searchText) ||
-        quotation.customer_id.toLowerCase().includes(searchText) ||
-        customerName.toLowerCase().includes(searchText);
-
-      const matchesCustomer =
-        customerFilter === "ALL" || quotation.customer_id === customerFilter;
-
-      const matchesStatus =
-        statusFilter === "ALL" || quotation.status === statusFilter;
-
-      const matchesDateFrom =
-        !dateFrom || (localDate !== null && localDate >= dateFrom);
-
-      const matchesDateTo =
-        !dateTo || (localDate !== null && localDate <= dateTo);
-
-      const matchesMinTotal =
-        minTotal.trim() === "" ||
-        (Number.isFinite(total) && total >= Number(minTotal));
-
-      const matchesMaxTotal =
-        maxTotal.trim() === "" ||
-        (Number.isFinite(total) && total <= Number(maxTotal));
-
-      return (
-        matchesSearch &&
-        matchesCustomer &&
-        matchesStatus &&
-        matchesDateFrom &&
-        matchesDateTo &&
-        matchesMinTotal &&
-        matchesMaxTotal
-      );
-    })
-    .sort((a, b) => {
-      if (!a.created_at) return b.created_at ? 1 : 0;
-      if (!b.created_at) return -1;
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
-
-  const hasActiveFilters =
-    Boolean(search || dateFrom || dateTo || minTotal || maxTotal) ||
-    customerFilter !== "ALL" ||
-    statusFilter !== "ALL";
-
-  function clearFilters() {
-    setSearch("");
-    setCustomerFilter("ALL");
-    setStatusFilter("ALL");
-    setDateFrom("");
-    setDateTo("");
-    setMinTotal("");
-    setMaxTotal("");
-  }
-
-  if (loading) {
-    return (
-      <Box sx={{ display: "grid", placeItems: "center", minHeight: 300 }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+  const quotations = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const hasActiveFilters = Object.entries(filters).some(([key, value]) => value.trim() !== "" && (key === "search" || value !== "ALL"));
 
   return (
     <Box>
@@ -230,31 +103,22 @@ export default function QuotationsPage() {
           <TextField
             label="Buscar cotización o cliente"
             size="small"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            value={filters.search}
+            onChange={(event) => setFilter("search", event.target.value)}
+            slotProps={{ htmlInput: { maxLength: 255 } }}
           />
 
-          <TextField
-            select
-            label="Cliente"
-            size="small"
-            value={customerFilter}
-            onChange={(event) => setCustomerFilter(event.target.value)}
-          >
-            <MenuItem value="ALL">Todos los clientes</MenuItem>
-            {customerIds.map((customerId) => (
-              <MenuItem key={customerId} value={customerId}>
-                {customerNames[customerId] ?? customerId.slice(0, 8)}
-              </MenuItem>
-            ))}
-          </TextField>
+          <CustomerPageFilter
+            customerId={filters.customer_id}
+            onChange={(value) => setFilter("customer_id", value)}
+          />
 
           <TextField
             select
             label="Estado"
             size="small"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            value={filters.status}
+            onChange={(event) => setFilter("status", event.target.value)}
           >
             <MenuItem value="ALL">Todos los estados</MenuItem>
             <MenuItem value="DRAFT">Borrador</MenuItem>
@@ -268,8 +132,8 @@ export default function QuotationsPage() {
             label="Creada desde"
             type="date"
             size="small"
-            value={dateFrom}
-            onChange={(event) => setDateFrom(event.target.value)}
+            value={filters.date_from}
+            onChange={(event) => setFilter("date_from", event.target.value)}
             slotProps={{ inputLabel: { shrink: true } }}
           />
 
@@ -277,8 +141,8 @@ export default function QuotationsPage() {
             label="Creada hasta"
             type="date"
             size="small"
-            value={dateTo}
-            onChange={(event) => setDateTo(event.target.value)}
+            value={filters.date_to}
+            onChange={(event) => setFilter("date_to", event.target.value)}
             slotProps={{ inputLabel: { shrink: true } }}
           />
 
@@ -293,8 +157,8 @@ export default function QuotationsPage() {
               label="Total mínimo"
               type="number"
               size="small"
-              value={minTotal}
-              onChange={(event) => setMinTotal(event.target.value)}
+              value={filters.min_total}
+              onChange={(event) => setFilter("min_total", event.target.value)}
               slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
             />
 
@@ -302,8 +166,8 @@ export default function QuotationsPage() {
               label="Total máximo"
               type="number"
               size="small"
-              value={maxTotal}
-              onChange={(event) => setMaxTotal(event.target.value)}
+              value={filters.max_total}
+              onChange={(event) => setFilter("max_total", event.target.value)}
               slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
             />
           </Box>
@@ -320,8 +184,7 @@ export default function QuotationsPage() {
           }}
         >
           <Typography color="text.secondary" variant="body2">
-            {filteredQuotations.length} cotización
-            {filteredQuotations.length === 1 ? "" : "es"}
+            {loading ? "Consultando..." : `${total} ${total === 1 ? "cotización" : "cotizaciones"}`}
           </Typography>
 
           <Button size="small" onClick={clearFilters} disabled={!hasActiveFilters}>
@@ -331,7 +194,7 @@ export default function QuotationsPage() {
       </Paper>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => refresh()}>Reintentar</Button>}>
           {error}
         </Alert>
       )}
@@ -351,27 +214,37 @@ export default function QuotationsPage() {
           </TableHead>
 
           <TableBody>
-            {filteredQuotations.length === 0 ? (
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={7} align="center" sx={{ py: 6 }}><CircularProgress size={28} /></TableCell>
+              </TableRow>
+            ) : quotations.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} align="center" sx={{ py: 6, color: "text.secondary" }}>
-                  {quotations.length === 0
-                    ? "No hay cotizaciones registradas."
-                    : "No se encontraron cotizaciones con esos filtros."}
+                  {error ? "No se pudo consultar el listado."
+                    : hasActiveFilters ? "No se encontraron cotizaciones con esos filtros."
+                    : "No hay cotizaciones registradas."}
                 </TableCell>
               </TableRow>
             ) : (
-              filteredQuotations.map((quotation) => (
+              quotations.map((quotation) => (
                 <TableRow
                   key={quotation.id}
                   hover
+                  role="link"
+                  tabIndex={0}
                   onClick={() => navigate(`/quotations/${quotation.id}`)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      navigate(`/quotations/${quotation.id}`);
+                    }
+                  }}
                   sx={{ cursor: "pointer" }}
                 >
                   <TableCell>{quotation.id.slice(0, 8)}</TableCell>
                   <TableCell>
-                    {customerNames[quotation.customer_id] === undefined
-                      ? "Consultando..."
-                      : customerNames[quotation.customer_id] ?? quotation.customer_id.slice(0, 8)}
+                    {quotation.customer_name ?? `Cliente ${quotation.customer_id.slice(0, 8)}`}
                   </TableCell>
                   <TableCell sx={{ whiteSpace: "nowrap" }}>
                     {formatDateTime(quotation.created_at)}
@@ -395,6 +268,9 @@ export default function QuotationsPage() {
             )}
           </TableBody>
         </Table>
+        {!loading && !error && data && (
+          <ListPagination total={total} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={changePageSize} />
+        )}
       </TableContainer>
 
       <CreateQuotationDialog
@@ -407,27 +283,6 @@ export default function QuotationsPage() {
       />
     </Box>
   );
-}
-
-function getLocalDate(value: string | null): string | null {
-  if (!value) return null;
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return null;
-
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Mexico_City",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-
-  return year && month && day ? `${year}-${month}-${day}` : null;
 }
 
 function formatMoney(value: string | number, currency: string): string {

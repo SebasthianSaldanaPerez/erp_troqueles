@@ -1,8 +1,14 @@
+from datetime import date
+from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from src.infrastructure.database.sqlalchemy_list_reader import SQLAlchemyListReader
+from src.presentation.api.page_responses import PageResponse
+from src.shared.application.list_pages import ListPageHandler, OrderListItem, PageQuery
 from src.orders.application.cancel_order.command import (
     CancelOrderCommand,
 )
@@ -134,6 +140,35 @@ def list_orders(
         order_to_response(order)
         for order in orders
     ]
+
+@router.get("/page", response_model=PageResponse[OrderListItem])
+def list_orders_page(
+    page: int = Query(1, ge=1, le=1_000_000),
+    page_size: int = Query(25, ge=1, le=100),
+    search: str | None = Query(None, max_length=255),
+    status: Literal["CREATED", "IN_PROGRESS", "DELIVERED", "CANCELLED"] | None = Query(None),
+    customer_id: UUID | None = Query(None),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    min_total: Decimal | None = Query(None, ge=0),
+    max_total: Decimal | None = Query(None, ge=0),
+    billing_status: Literal["NOT_INVOICED", "PARTIALLY_INVOICED", "FULLY_INVOICED", "PAID"] | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.OPERATOR, UserRole.VIEWER)),
+) -> PageResponse[OrderListItem]:
+    try:
+        query = PageQuery(
+            page=page, page_size=page_size, search=search, status=status,
+            customer_id=customer_id, date_from=date_from, date_to=date_to,
+            min_total=min_total, max_total=max_total,
+            billing_status=billing_status,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    handler = ListPageHandler(SQLAlchemyListReader(db).list_orders)
+    result = handler.execute(query)
+    return PageResponse[OrderListItem].from_page(result)
 
 @router.get(
     "/{order_id}",
@@ -609,3 +644,4 @@ def get_order_cancellation(
         cancelled_by=str(cancellation.cancelled_by),
         cancelled_at=cancellation.cancelled_at,
     )
+

@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import {
   Alert,
   Box,
@@ -23,9 +21,11 @@ import RestartAltOutlined from "@mui/icons-material/RestartAltOutlined";
 
 import { useNavigate } from "react-router";
 
-import { getCustomer } from "../customers/customersApi";
 import { formatDateTime } from "../../utils/formatDateTime";
-import { getOrders, type OrderDetail } from "./ordersApi";
+import type { OrderListItem } from "../../api/paginatedListsApi";
+import { usePaginatedList, validateFinancialFilters } from "../../hooks/usePaginatedList";
+import ListPagination from "../../components/ListPagination";
+import CustomerPageFilter from "../../components/CustomerPageFilter";
 
 const ORDER_STATUSES = [
   { value: "CREATED", label: "Creada" },
@@ -41,184 +41,30 @@ const BILLING_STATUSES = [
   { value: "PAID", label: "Pagada" },
 ];
 
+const EMPTY_FILTERS = {
+  search: "",
+  customer_id: "",
+  status: "ALL",
+  date_from: "",
+  date_to: "",
+  min_total: "",
+  max_total: "",
+  billing_status: "ALL",
+};
+
 export default function OrdersPage() {
   const navigate = useNavigate();
 
-  const [orders, setOrders] = useState<OrderDetail[]>([]);
-  const [customerNames, setCustomerNames] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const [search, setSearch] = useState("");
-  const [customerFilter, setCustomerFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [billingFilter, setBillingFilter] = useState("ALL");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [minTotal, setMinTotal] = useState("");
-  const [maxTotal, setMaxTotal] = useState("");
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadOrders() {
-      setLoading(true);
-      setError(null);
-      setOrders([]);
-      setCustomerNames({});
-
-      try {
-        const data = await getOrders();
-
-        if (!active) {
-          return;
-        }
-
-        setOrders(data);
-
-        const customerIds = [
-          ...new Set(data.map((order) => order.customer_id)),
-        ];
-
-        const customers = await Promise.all(
-          customerIds.map(async (customerId) => {
-            try {
-              const customer = await getCustomer(customerId);
-
-              return {
-                id: customerId,
-                name: customer.business_name,
-              };
-            } catch {
-              return {
-                id: customerId,
-                name: `Cliente ${customerId.slice(0, 8)}`,
-              };
-            }
-          }),
-        );
-
-        if (!active) {
-          return;
-        }
-
-        setCustomerNames(
-          Object.fromEntries(
-            customers.map((customer) => [customer.id, customer.name]),
-          ),
-        );
-      } catch (err) {
-        if (!active) {
-          return;
-        }
-
-        setError(
-          err instanceof Error
-            ? err.message
-            : "No se pudieron cargar las órdenes.",
-        );
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadOrders();
-
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
-
-  const customers = [
-    ...new Set(orders.map((order) => order.customer_id)),
-  ].sort((a, b) =>
-    (customerNames[a] ?? a).localeCompare(
-      customerNames[b] ?? b,
-      "es-MX",
-    ),
+  const {
+    filters, setFilter, clearFilters, page, setPage, pageSize, changePageSize,
+    data, loading, error, refresh,
+  } = usePaginatedList<OrderListItem, typeof EMPTY_FILTERS>(
+    "/orders/page", EMPTY_FILTERS, validateFinancialFilters,
   );
 
-  const searchText = search.trim().toLocaleLowerCase("es-MX");
-  const minAmount = minTotal.trim() === "" ? null : Number(minTotal);
-  const maxAmount = maxTotal.trim() === "" ? null : Number(maxTotal);
-
-  const filteredOrders = orders
-    .filter((order) => {
-      const customerName = customerNames[order.customer_id] ?? "";
-      const localDate = getMexicoCityDate(order.created_at);
-      const amount = Number(order.total);
-
-      const matchesSearch =
-        !searchText ||
-        order.id.toLocaleLowerCase("es-MX").includes(searchText) ||
-        order.customer_id.toLocaleLowerCase("es-MX").includes(searchText) ||
-        customerName.toLocaleLowerCase("es-MX").includes(searchText);
-
-      const matchesCustomer =
-        customerFilter === "ALL" ||
-        order.customer_id === customerFilter;
-
-      const matchesStatus =
-        statusFilter === "ALL" || order.status === statusFilter;
-
-      const matchesBilling =
-        billingFilter === "ALL" || order.billing_status === billingFilter;
-
-      const matchesFrom =
-        !dateFrom || (localDate !== null && localDate >= dateFrom);
-
-      const matchesTo =
-        !dateTo || (localDate !== null && localDate <= dateTo);
-
-      const matchesMin =
-        minAmount === null ||
-        (!Number.isNaN(minAmount) && amount >= minAmount);
-
-      const matchesMax =
-        maxAmount === null ||
-        (!Number.isNaN(maxAmount) && amount <= maxAmount);
-
-      return (
-        matchesSearch &&
-        matchesCustomer &&
-        matchesStatus &&
-        matchesBilling &&
-        matchesFrom &&
-        matchesTo &&
-        matchesMin &&
-        matchesMax
-      );
-    })
-    .sort((a, b) => {
-      const dateA = a.created_at ? new Date(a.created_at).getTime() : -Infinity;
-      const dateB = b.created_at ? new Date(b.created_at).getTime() : -Infinity;
-      return dateB - dateA;
-    });
-
-  const hasFilters = Boolean(
-    search ||
-      customerFilter !== "ALL" ||
-      statusFilter !== "ALL" ||
-      billingFilter !== "ALL" ||
-      dateFrom ||
-      dateTo ||
-      minTotal ||
-      maxTotal,
-  );
-
-  function clearFilters() {
-    setSearch("");
-    setCustomerFilter("ALL");
-    setStatusFilter("ALL");
-    setBillingFilter("ALL");
-    setDateFrom("");
-    setDateTo("");
-    setMinTotal("");
-    setMaxTotal("");
-  }
+  const orders = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const hasFilters = Object.entries(filters).some(([key, value]) => value.trim() !== "" && (key === "search" || value !== "ALL"));
 
   return (
     <Box>
@@ -266,31 +112,22 @@ export default function OrdersPage() {
             label="Buscar orden o cliente"
             placeholder="ID o nombre comercial"
             size="small"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            value={filters.search}
+            onChange={(event) => setFilter("search", event.target.value)}
+            slotProps={{ htmlInput: { maxLength: 255 } }}
           />
 
-          <TextField
-            select
-            label="Cliente"
-            size="small"
-            value={customerFilter}
-            onChange={(event) => setCustomerFilter(event.target.value)}
-          >
-            <MenuItem value="ALL">Todos los clientes</MenuItem>
-            {customers.map((customerId) => (
-              <MenuItem key={customerId} value={customerId}>
-                {customerNames[customerId] ?? `Cliente ${customerId.slice(0, 8)}`}
-              </MenuItem>
-            ))}
-          </TextField>
+          <CustomerPageFilter
+            customerId={filters.customer_id}
+            onChange={(value) => setFilter("customer_id", value)}
+          />
 
           <TextField
             select
             label="Estado de la orden"
             size="small"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            value={filters.status}
+            onChange={(event) => setFilter("status", event.target.value)}
           >
             <MenuItem value="ALL">Todos los estados</MenuItem>
             {ORDER_STATUSES.map((status) => (
@@ -304,8 +141,8 @@ export default function OrdersPage() {
             select
             label="Estado de facturación"
             size="small"
-            value={billingFilter}
-            onChange={(event) => setBillingFilter(event.target.value)}
+            value={filters.billing_status}
+            onChange={(event) => setFilter("billing_status", event.target.value)}
           >
             <MenuItem value="ALL">Todos los estados</MenuItem>
             {BILLING_STATUSES.map((status) => (
@@ -319,8 +156,8 @@ export default function OrdersPage() {
             label="Creada desde"
             type="date"
             size="small"
-            value={dateFrom}
-            onChange={(event) => setDateFrom(event.target.value)}
+            value={filters.date_from}
+            onChange={(event) => setFilter("date_from", event.target.value)}
             slotProps={{ inputLabel: { shrink: true } }}
           />
 
@@ -328,8 +165,8 @@ export default function OrdersPage() {
             label="Creada hasta"
             type="date"
             size="small"
-            value={dateTo}
-            onChange={(event) => setDateTo(event.target.value)}
+            value={filters.date_to}
+            onChange={(event) => setFilter("date_to", event.target.value)}
             slotProps={{ inputLabel: { shrink: true } }}
           />
 
@@ -337,8 +174,8 @@ export default function OrdersPage() {
             label="Total mínimo"
             type="number"
             size="small"
-            value={minTotal}
-            onChange={(event) => setMinTotal(event.target.value)}
+            value={filters.min_total}
+            onChange={(event) => setFilter("min_total", event.target.value)}
             slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
           />
 
@@ -346,8 +183,8 @@ export default function OrdersPage() {
             label="Total máximo"
             type="number"
             size="small"
-            value={maxTotal}
-            onChange={(event) => setMaxTotal(event.target.value)}
+            value={filters.max_total}
+            onChange={(event) => setFilter("max_total", event.target.value)}
             slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
           />
         </Box>
@@ -363,7 +200,7 @@ export default function OrdersPage() {
           }}
         >
           <Typography variant="body2" color="text.secondary">
-            {filteredOrders.length} {filteredOrders.length === 1 ? "orden" : "órdenes"}
+            {loading ? "Consultando..." : `${total} ${total === 1 ? "orden" : "órdenes"}`}
           </Typography>
 
           <Button
@@ -386,7 +223,7 @@ export default function OrdersPage() {
             <Button
               color="inherit"
               size="small"
-              onClick={() => setReloadKey((value) => value + 1)}
+              onClick={() => refresh()}
             >
               Reintentar
             </Button>
@@ -423,20 +260,20 @@ export default function OrdersPage() {
             </TableHead>
 
             <TableBody>
-              {filteredOrders.length === 0 ? (
+              {orders.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={8}
                     align="center"
                     sx={{ py: 6, color: "text.secondary" }}
                   >
-                    {orders.length === 0
-                      ? "No hay órdenes registradas. Las órdenes se generan desde cotizaciones aceptadas."
-                      : "No se encontraron órdenes con esos filtros."}
+                    {error ? "No se pudo consultar el listado."
+                      : hasFilters ? "No se encontraron órdenes con esos filtros."
+                      : "No hay órdenes registradas. Las órdenes se generan desde cotizaciones aceptadas."}
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredOrders.map((order) => (
+                orders.map((order) => (
                   <TableRow
                     key={order.id}
                     hover
@@ -458,8 +295,7 @@ export default function OrdersPage() {
                     </TableCell>
 
                     <TableCell>
-                      {customerNames[order.customer_id] ??
-                        `Cliente ${order.customer_id.slice(0, 8)}`}
+                      {order.customer_name ?? `Cliente ${order.customer_id.slice(0, 8)}`}
                     </TableCell>
 
                     <TableCell>
@@ -492,6 +328,9 @@ export default function OrdersPage() {
               )}
             </TableBody>
           </Table>
+          {!error && data && (
+            <ListPagination total={total} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={changePageSize} />
+          )}
         </TableContainer>
       )}
     </Box>
@@ -565,27 +404,3 @@ function formatMoney(value: string, currency: string): string {
   })}`;
 }
 
-function getMexicoCityDate(value: string | null): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  const parts = new Intl.DateTimeFormat("es-MX", {
-    timeZone: "America/Mexico_City",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-
-  return year && month && day ? `${year}-${month}-${day}` : null;
-}

@@ -1,8 +1,12 @@
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from src.infrastructure.database.sqlalchemy_list_reader import SQLAlchemyListReader
+from src.presentation.api.page_responses import PageResponse
+from src.shared.application.list_pages import CustomerListItem, ListPageHandler, PageQuery
 from src.customers.application.change_customer_address.command import (
     ChangeCustomerAddressCommand,
 )
@@ -235,6 +239,25 @@ def list_customers(
         for customer in customers
     ]
 
+@router.get("/page", response_model=PageResponse[CustomerListItem])
+def list_customers_page(
+    page: int = Query(1, ge=1, le=1_000_000),
+    page_size: int = Query(25, ge=1, le=100),
+    search: str | None = Query(None, max_length=255),
+    status: Literal["ACTIVE", "INACTIVE"] | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.OPERATOR, UserRole.VIEWER)),
+) -> PageResponse[CustomerListItem]:
+    try:
+        query = PageQuery(
+            page=page, page_size=page_size, search=search, status=status,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    handler = ListPageHandler(SQLAlchemyListReader(db).list_customers)
+    result = handler.execute(query)
+    return PageResponse[CustomerListItem].from_page(result)
 
 @router.get(
     "/{customer_id}",
@@ -682,3 +705,5 @@ def change_customer_notes(
     except Exception:
         db.rollback()
         raise
+
+
