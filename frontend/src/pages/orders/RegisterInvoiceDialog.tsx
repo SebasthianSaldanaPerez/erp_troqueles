@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   Alert,
@@ -23,6 +23,7 @@ import CloseOutlined from "@mui/icons-material/CloseOutlined";
 
 import type { OrderDetail } from "./ordersApi";
 import type { OrderInvoice, RegisterInvoiceRequest } from "./invoicesApi";
+import { getInvoiceOrderBalances, isOrderBillable } from "./invoiceOrderEligibility";
 
 interface OrderSelection {
   orders: OrderDetail[];
@@ -96,39 +97,38 @@ export default function RegisterInvoiceDialog({
   const [error, setError] = useState<string | null>(null);
 
   const selectedOrderId = orderSelection?.selectedOrderId;
-  const selectedOrder = orderSelection?.orders.find(
+  const selectionOrders = orderSelection?.orders;
+  const selectionInvoices = orderSelection?.invoices;
+  const balances = useMemo(
+    () => getInvoiceOrderBalances(selectionOrders ?? [], selectionInvoices ?? []),
+    [selectionOrders, selectionInvoices],
+  );
+  const billableOrders = useMemo(
+    () => (selectionOrders ?? []).filter((order) => isOrderBillable(order, balances.get(order.id))),
+    [selectionOrders, balances],
+  );
+  const selectedOrder = billableOrders.find(
     (order) => order.id === selectedOrderId,
   ) ?? null;
+  const selectedBalance = selectedOrder ? balances.get(selectedOrder.id) : undefined;
   const effectiveCurrency = selectedOrder?.currency ?? currency;
-  const orderValue = selectedOrder ? Number(selectedOrder.total) : 0;
-  const matchingInvoices = orderSelection?.invoices.filter(
-    (invoice) =>
-      invoice.order_id === selectedOrderId &&
-      invoice.status === "REGISTERED" &&
-      invoice.currency === effectiveCurrency,
-  ) ?? [];
-  const invoiced = matchingInvoices.reduce(
-    (sum, invoice) => sum + Number(invoice.total),
-    0,
-  );
-  const remaining = Math.max(0, orderValue - invoiced);
+  const orderValue = selectedBalance?.total ?? 0;
+  const invoiced = selectedBalance?.invoiced ?? 0;
+  const remainingCents = selectedBalance?.remainingCents ?? 0;
+  const remaining = remainingCents / 100;
   const progress = orderValue > 0
     ? Math.min(100, (invoiced / orderValue) * 100)
     : 0;
-  const hasOtherCurrencyInvoices = orderSelection?.invoices.some(
-    (invoice) =>
-      invoice.order_id === selectedOrderId &&
-      invoice.status === "REGISTERED" &&
-      invoice.currency !== effectiveCurrency,
-  ) ?? false;
-  const isOrderUnavailable = Boolean(
-    orderSelection && (
-      !selectedOrder ||
-      selectedOrder.status === "CANCELLED" ||
-      selectedOrder.billing_status === "PAID" ||
-      remaining < 0.01
-    ),
-  );
+  const isOrderUnavailable = Boolean(orderSelection && !selectedOrder);
+
+  function getOrderOptionLabel(order: OrderDetail): string {
+    const customer = orderSelection?.customerNames[order.customer_id]
+      ?? `Cliente ${order.customer_id.slice(0, 8)}`;
+    const status = ORDER_STATUS_LABELS[order.status] ?? order.status;
+    const billing = BILLING_STATUS_LABELS[order.billing_status] ?? order.billing_status;
+    const balance = (balances.get(order.id)?.remainingCents ?? 0) / 100;
+    return `${customer} · Orden ${order.id.slice(0, 8)} · ${status} · ${billing} · Pendiente: ${formatMoney(balance, order.currency)}`;
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -142,7 +142,10 @@ export default function RegisterInvoiceDialog({
 
   useEffect(() => {
     if (!orderSelection) return;
+    setFolio("");
     setTotal("");
+    setPdf(null);
+    setXml(null);
     setError(null);
   }, [selectedOrderId]);
 
@@ -157,22 +160,17 @@ export default function RegisterInvoiceDialog({
       return;
     }
 
-    if (isOrderUnavailable) {
-      setError("La orden seleccionada no tiene saldo disponible para facturar.");
-      return;
-    }
-
     if (!cleanFolio) {
       setError("Ingresa el folio de la factura.");
       return;
     }
 
-    if (!/^\d+(\.\d{1,2})?$/.test(cleanTotal) || Number(cleanTotal) <= 0) {
+    if (!/^\d+(\.\d{1,2})?$/.test(cleanTotal) || Number(cleanTotal) <= 0 || !Number.isSafeInteger(Math.round(Number(cleanTotal) * 100))) {
       setError("Ingresa un importe positivo con máximo dos decimales.");
       return;
     }
 
-    if (orderSelection && !hasOtherCurrencyInvoices && Number(cleanTotal) > remaining + 0.001) {
+    if (orderSelection && Math.round(Number(cleanTotal) * 100) > remainingCents) {
       setError("El importe supera el monto pendiente por facturar de esta orden.");
       return;
     }
@@ -233,7 +231,7 @@ export default function RegisterInvoiceDialog({
           <Stack spacing={2.5} sx={{ mt: 1 }}>
             <DialogContentText>
               {orderSelection
-                ? "Busca la orden, revisa su saldo y registra la factura con sus archivos."
+                ? "Selecciona una orden sin facturar o parcialmente facturada con saldo disponible."
                 : "Registra una factura emitida al cliente y adjunta sus archivos, si los tienes."}
             </DialogContentText>
 
@@ -242,32 +240,48 @@ export default function RegisterInvoiceDialog({
             {orderSelection && (
               <Stack spacing={2}>
                 <Autocomplete
-                  options={orderSelection.orders}
+                  options={billableOrders}
                   value={selectedOrder}
                   onChange={(_, order) => {
                     orderSelection.onSelectOrder(order?.id ?? "");
                   }}
-                  getOptionLabel={(order) =>
-                    `${orderSelection.customerNames[order.customer_id] ?? `Cliente ${order.customer_id.slice(0, 8)}`} · Orden ${order.id.slice(0, 8)}`
-                  }
+                  getOptionLabel={getOrderOptionLabel}
+                  renderOption={(props, order) => {
+                    const { key, ...optionProps } = props;
+                    return (
+                      <li key={key} {...optionProps}>
+                        <Box sx={{ width: "100%", py: 0.5, minWidth: 0 }}>
+                          <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+                            {orderSelection.customerNames[order.customer_id] ?? `Cliente ${order.customer_id.slice(0, 8)}`}
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            Orden {order.id.slice(0, 8)} · {ORDER_STATUS_LABELS[order.status] ?? order.status}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {BILLING_STATUS_LABELS[order.billing_status] ?? order.billing_status}
+                            {" · "}Pendiente: {formatMoney((balances.get(order.id)?.remainingCents ?? 0) / 100, order.currency)}
+                          </Typography>
+                        </Box>
+                      </li>
+                    );
+                  }}
                   isOptionEqualToValue={(option, value) => option.id === value.id}
                   filterOptions={(options, state) => {
                     const term = state.inputValue.trim().toLocaleLowerCase("es-MX");
                     if (!term) return options;
                     return options.filter((order) => {
-                      const name = orderSelection.customerNames[order.customer_id] ?? "";
-                      const searchable = `${name} ${order.id} ${order.currency}`;
+                      const searchable = `${getOrderOptionLabel(order)} ${order.id}`;
                       return searchable.toLocaleLowerCase("es-MX").includes(term);
                     });
                   }}
-                  noOptionsText="No se encontraron órdenes"
+                  noOptionsText="No se encontraron órdenes pendientes de facturar"
                   disabled={saving}
                   fullWidth
                   renderInput={(params) => (
                     <TextField
                       {...params}
-                      label="Buscar orden por cliente o identificador"
-                      placeholder="Escribe el nombre del cliente o la orden"
+                      label="Orden pendiente de facturar"
+                      placeholder="Buscar cliente, orden o estado"
                       required
                     />
                   )}
@@ -343,21 +357,13 @@ export default function RegisterInvoiceDialog({
                         </Typography>
                       </Box>
 
-                      {hasOtherCurrencyInvoices && (
-                        <Alert severity="warning">
-                          Esta orden tiene facturas en otra moneda. El saldo mostrado no incluye conversiones cambiarias; verifica los importes antes de continuar.
-                        </Alert>
-                      )}
-                      {isOrderUnavailable && (
-                        <Alert severity="warning">
-                          Esta orden está cancelada, pagada o no tiene saldo pendiente. No se puede registrar otra factura desde este formulario.
-                        </Alert>
-                      )}
                     </Stack>
                   </Paper>
                 ) : (
                   <Alert severity="info">
-                    Selecciona una orden para ver el cliente, su total y lo que falta por facturar.
+                    {billableOrders.length === 0
+                      ? "No hay órdenes disponibles para facturar."
+                      : "Selecciona una orden para consultar su saldo y registrar la factura."}
                   </Alert>
                 )}
               </Stack>
@@ -419,6 +425,7 @@ export default function RegisterInvoiceDialog({
                 >
                   Seleccionar PDF
                   <input
+                    key={selectedOrderId ?? "pdf"}
                     hidden
                     type="file"
                     accept=".pdf,application/pdf"
@@ -447,6 +454,7 @@ export default function RegisterInvoiceDialog({
                 >
                   Seleccionar XML
                   <input
+                    key={selectedOrderId ?? "xml"}
                     hidden
                     type="file"
                     accept=".xml,application/xml,text/xml"

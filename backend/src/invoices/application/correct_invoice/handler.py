@@ -34,7 +34,7 @@ class CorrectInvoiceHandler:
             raise ValueError("Correction reason must contain 1 to 1000 characters")
 
         with self._unit_of_work:
-            invoice = self._invoice_repository.get_by_id(command.invoice_id)
+            invoice = self._invoice_repository.get_by_id_for_update(command.invoice_id)
 
             if invoice is None:
                 raise InvoiceNotFoundError(

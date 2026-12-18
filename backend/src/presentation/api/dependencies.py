@@ -8,6 +8,9 @@ from src.invoices.infrastructure.sqlalchemy_invoice_correction_repository import
 from src.customers.infrastructure.sqlalchemy_customer_repository import (
     SQLAlchemyCustomerRepository,
 )
+from src.documents.infrastructure.sqlalchemy_linked_document_archiver import (
+    SQLAlchemyLinkedDocumentArchiver,
+)
 from src.infrastructure.database.session import SessionLocal
 from src.suppliers.infrastructure.sqlalchemy_supplier_repository import (
     SQLAlchemySupplierRepository,
@@ -128,3 +131,8 @@ def get_expense_correction_repository(
     db: Session = Depends(get_db),
 ) -> SQLAlchemyExpenseCorrectionRepository:
     return SQLAlchemyExpenseCorrectionRepository(db)
+
+def get_linked_document_archiver(
+    db: Session = Depends(get_db),
+) -> SQLAlchemyLinkedDocumentArchiver:
+    return SQLAlchemyLinkedDocumentArchiver(db)

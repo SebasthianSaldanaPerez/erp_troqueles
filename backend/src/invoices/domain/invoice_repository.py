@@ -21,3 +21,7 @@ class InvoiceRepository(ABC):
     @abstractmethod
     def list_all(self) -> list[Invoice]:
         pass
+
+    @abstractmethod
+    def get_by_id_for_update(self, invoice_id: UUID) -> Invoice | None:
+        return self.get_by_id(invoice_id)

@@ -4,7 +4,9 @@ from src.documents.application.errors import DocumentTargetNotFoundError
 from src.documents.application.file_storage import FileStorage
 from src.documents.domain.document import Document, DocumentType
 from src.documents.domain.document_repository import DocumentRepository
+from src.expenses.domain.expense import ExpenseStatus
 from src.expenses.domain.expense_repository import ExpenseRepository
+from src.invoices.domain.invoice import InvoiceStatus
 from src.invoices.domain.invoice_repository import InvoiceRepository
 from src.orders.application.errors import OrderNotFoundError
 from src.orders.domain.order_repository import OrderRepository
@@ -40,18 +42,22 @@ class UploadOrderDocumentHandler:
                 raise OrderNotFoundError(f"Order {command.order_id} was not found")
 
         if command.expense_id is not None:
-            expense = self._expense_repository.get_by_id(command.expense_id)
+            expense = self._expense_repository.get_by_id_for_update(command.expense_id)
             if expense is None:
                 raise DocumentTargetNotFoundError("Expense not found")
+            if expense.status == ExpenseStatus.CANCELLED:
+                raise ValueError("Documents cannot be attached to cancelled expenses")
             if expense.order_id != command.order_id:
                 raise ValueError("Expense does not belong to the selected order")
             if command.document_type != DocumentType.EXPENSE_RECEIPT:
                 raise ValueError("Expense documents must use EXPENSE_RECEIPT")
 
         if command.invoice_id is not None:
-            invoice = self._invoice_repository.get_by_id(command.invoice_id)
+            invoice = self._invoice_repository.get_by_id_for_update(command.invoice_id)
             if invoice is None:
                 raise DocumentTargetNotFoundError("Invoice not found")
+            if invoice.status == InvoiceStatus.CANCELLED:
+                raise ValueError("Documents cannot be attached to cancelled invoices")
             if invoice.order_id != command.order_id:
                 raise ValueError("Invoice does not belong to the selected order")
             if command.document_type != DocumentType.INVOICE:

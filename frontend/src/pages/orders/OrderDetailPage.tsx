@@ -47,6 +47,7 @@ import { useAuth } from "../../auth/AuthContext";
 import OrderRevisionsSection from "./OrderRevisionsSection";
 import OrderInvoicesSection from "./OrderInvoicesSection";
 import OrderFinancialSection from "./OrderFinancialSection";
+import OrderDocumentsSection from "./OrderDocumentsSection";
 
 import {
   cancelOrder,
@@ -693,6 +694,11 @@ useEffect(() => {
           setRefreshError(null);
         }}
 />
+
+      <OrderDocumentsSection
+        key={order.id}
+        orderId={order.id}
+      />
 
       <ReviseOrderItemDialog
         open={Boolean(selectedItem)}

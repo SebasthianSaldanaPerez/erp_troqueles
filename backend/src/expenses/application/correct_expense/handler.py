@@ -30,7 +30,7 @@ class CorrectExpenseHandler:
             raise ValueError("Correction reason must contain 1 to 1000 characters")
 
         with self._unit_of_work:
-            expense = self._expense_repository.get_by_id(command.expense_id)
+            expense = self._expense_repository.get_by_id_for_update(command.expense_id)
 
             if expense is None:
                 raise ExpenseNotFoundError(

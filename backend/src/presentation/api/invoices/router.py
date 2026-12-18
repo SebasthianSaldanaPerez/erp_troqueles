@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from src.documents.application.linked_document_archiver import LinkedDocumentArchiver
 from src.invoices.application.correct_invoice.command import CorrectInvoiceCommand
 from src.invoices.application.correct_invoice.handler import CorrectInvoiceHandler
 from src.invoices.infrastructure.sqlalchemy_invoice_correction_repository import SQLAlchemyInvoiceCorrectionRepository
@@ -25,6 +26,7 @@ from src.presentation.api.dependencies import (
     get_db,
     get_invoice_correction_repository,
     get_invoice_repository,
+    get_linked_document_archiver,
     get_order_repository,
 )
 from src.presentation.api.security import require_roles
@@ -184,6 +186,9 @@ def cancel_invoice(
     order_repository: SQLAlchemyOrderRepository = Depends(
         get_order_repository
     ),
+    document_archiver: LinkedDocumentArchiver = Depends(
+    get_linked_document_archiver
+),
         current_user: User = Depends(
     require_roles(
         UserRole.ADMIN,
@@ -197,6 +202,7 @@ def cancel_invoice(
         invoice_repository=invoice_repository,
         order_repository=order_repository,
         unit_of_work=unit_of_work,
+        document_archiver=document_archiver,
     )
 
     try:

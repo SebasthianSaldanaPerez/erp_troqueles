@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from src.documents.application.linked_document_archiver import LinkedDocumentArchiver
 from src.expenses.application.correct_expense.command import CorrectExpenseCommand
 from src.expenses.infrastructure.sqlalchemy_expense_correction_repository import (
     SQLAlchemyExpenseCorrectionRepository,
@@ -47,6 +48,7 @@ from src.presentation.api.dependencies import (
     get_db,
     get_expense_correction_repository,
     get_expense_repository,
+    get_linked_document_archiver,
     get_order_repository,
 )
 from src.presentation.api.expenses.mappers import expense_to_response
@@ -175,6 +177,9 @@ def cancel_expense(
     repository: SQLAlchemyExpenseRepository = Depends(
         get_expense_repository
     ),
+    document_archiver: LinkedDocumentArchiver = Depends(
+    get_linked_document_archiver
+),
     current_user: User = Depends(
     require_roles(
         UserRole.ADMIN,
@@ -182,7 +187,8 @@ def cancel_expense(
     )
 ),
 ) -> None:
-    handler = CancelExpenseHandler(repository)
+    handler = CancelExpenseHandler(repository=repository,
+    document_archiver=document_archiver,)
 
     try:
         handler.execute(

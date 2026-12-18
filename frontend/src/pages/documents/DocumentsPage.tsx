@@ -19,14 +19,19 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import ArchiveOutlined from "@mui/icons-material/ArchiveOutlined";
+import UploadFileOutlined from "@mui/icons-material/UploadFileOutlined";
 import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
 import { useNavigate } from "react-router";
 
+import { useAuth } from "../../auth/AuthContext";
 import { getUserDisplay } from "../../api/usersApi";
 import { getDocumentBlob } from "../orders/documentsApi";
 import ExpenseDocumentsDialog from "../orders/ExpenseDocumentsDialog";
+import UploadOrderDocumentDialog from "../orders/UploadOrderDocumentDialog";
+import ArchiveDocumentDialog from "../orders/ArchiveDocumentDialog";
 import {
   getCompanyDocuments,
   type CompanyDocument,
@@ -92,6 +97,11 @@ function origin(item: CompanyDocument): string {
 
 export default function DocumentsPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canEdit = user?.role === "ADMIN" || user?.role === "OPERATOR";
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<CompanyDocument | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [draft, setDraft] = useState<DocumentFilters>({ ...EMPTY_FILTERS });
   const [filters, setFilters] = useState<DocumentFilters>({ ...EMPTY_FILTERS });
   const [page, setPage] = useState(0);
@@ -152,6 +162,7 @@ export default function DocumentsPage() {
       return;
     }
     setFilterError(null);
+    setSuccess(null);
     setActionError(null);
     setDraft({ ...next });
     setFilters({ ...next });
@@ -215,9 +226,20 @@ export default function DocumentsPage() {
             Consulta los archivos de órdenes, gastos y facturas de la empresa.
           </Typography>
         </Box>
-        <Button variant="outlined" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
-          Actualizar
-        </Button>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+          <Button variant="outlined" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
+            Actualizar
+          </Button>
+          {canEdit && (
+            <Button
+              variant="contained"
+              startIcon={<UploadFileOutlined />}
+              onClick={() => { setSuccess(null); setUploadOpen(true); }}
+            >
+              Subir documento
+            </Button>
+          )}
+        </Stack>
       </Box>
 
       <Paper variant="outlined" sx={{ p: 3 }}>
@@ -251,6 +273,8 @@ export default function DocumentsPage() {
           </Stack>
         </form>
       </Paper>
+
+      {success && <Alert severity="success" onClose={() => setSuccess(null)}>{success}</Alert>}
 
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="h2">Archivos registrados</Typography>
@@ -300,6 +324,17 @@ export default function DocumentsPage() {
                       <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
                         {PREVIEW_TYPES.includes(item.mime_type.toLowerCase()) && <Button size="small" startIcon={<OpenInNewOutlined />} disabled={Boolean(actionId)} onClick={() => void handleView(item)}>Ver</Button>}
                         <Button size="small" startIcon={<DownloadOutlined />} disabled={Boolean(actionId)} onClick={() => void handleDownload(item)}>Descargar</Button>
+                        {canEdit && item.status === "ACTIVE" && (
+                          <Button
+                            size="small"
+                            color="inherit"
+                            startIcon={<ArchiveOutlined />}
+                            disabled={Boolean(actionId)}
+                            onClick={() => { setSuccess(null); setArchiveTarget(item); }}
+                          >
+                            Archivar
+                          </Button>
+                        )}
                       </Stack>
                     </TableCell>
                   </TableRow>
@@ -325,6 +360,29 @@ export default function DocumentsPage() {
           />
         )}
       </Paper>
+      {canEdit && uploadOpen && (
+        <UploadOrderDocumentDialog
+          onClose={() => setUploadOpen(false)}
+          onUploaded={() => {
+            setUploadOpen(false);
+            setPage(0);
+            setSuccess("Documento de orden subido correctamente. Si no aparece, revisa los filtros.");
+            setReloadKey((value) => value + 1);
+          }}
+        />
+      )}
+      {canEdit && archiveTarget && (
+        <ArchiveDocumentDialog
+          key={archiveTarget.id}
+          document={archiveTarget}
+          onClose={() => setArchiveTarget(null)}
+          onArchived={() => {
+            setArchiveTarget(null);
+            setSuccess("Documento archivado correctamente.");
+            setReloadKey((value) => value + 1);
+          }}
+        />
+      )}
       <ExpenseDocumentsDialog
         key={expenseTarget?.id ?? "no-expense"}
         open={Boolean(expenseTarget)}

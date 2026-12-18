@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   Alert,
@@ -48,6 +48,7 @@ import {
 import { uploadInvoiceDocument } from "../orders/documentsApi";
 import InvoiceDocumentsDialog from "../orders/InvoiceDocumentsDialog";
 import RegisterInvoiceDialog from "../orders/RegisterInvoiceDialog";
+import { getInvoiceOrderBalances, isOrderBillable } from "../orders/invoiceOrderEligibility";
 import CorrectInvoiceDialog from "../orders/CorrectInvoiceDialog";
 import InvoiceCorrectionsDialog from "../orders/InvoiceCorrectionsDialog";
 
@@ -186,7 +187,10 @@ export default function InvoicesPage() {
 
   const ordersById = Object.fromEntries(orders.map((order) => [order.id, order])) as Record<string, OrderDetail>;
   const selectedOrder = ordersById[selectedOrderId] ?? null;
-  const availableOrders = orders.filter((order) => order.status !== "CANCELLED");
+  const availableOrders = useMemo(() => {
+    const balances = getInvoiceOrderBalances(orders, invoices);
+    return orders.filter((order) => isOrderBillable(order, balances.get(order.id)));
+  }, [orders, invoices]);
   const customers = [...new Set(orders.map((order) => order.customer_id))]
     .sort((a, b) => (customerNames[a] ?? a).localeCompare(customerNames[b] ?? b, "es-MX"));
   const currencies = [...new Set(invoices.map((invoice) => invoice.currency))].sort();
@@ -252,8 +256,8 @@ export default function InvoicesPage() {
   }
 
   async function handleRegister(data: RegisterInvoiceRequest, files: File[]): Promise<void> {
-    if (!selectedOrder) {
-      throw new Error("Selecciona una orden válida.");
+    if (!selectedOrder || !availableOrders.some((order) => order.id === selectedOrder.id)) {
+      throw new Error("Selecciona una orden con saldo pendiente de facturar.");
     }
 
     const created = await registerOrderInvoice(selectedOrder.id, data);
@@ -323,7 +327,7 @@ export default function InvoicesPage() {
             <Button
               variant="contained"
               startIcon={<AddOutlined />}
-              disabled={loading || Boolean(error) || availableOrders.length === 0}
+              disabled={loading || Boolean(error)}
               onClick={() => {
                 setSelectedOrderId("");
                 setRegisterOpen(true);

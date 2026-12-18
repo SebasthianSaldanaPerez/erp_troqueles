@@ -70,6 +70,17 @@ class SQLAlchemyInvoiceRepository(InvoiceRepository):
             self._to_domain(model)
             for model in models
         ]
+
+    def get_by_id_for_update(self, invoice_id: UUID) -> Invoice | None:
+        statement = (
+            select(InvoiceModel)
+            .where(InvoiceModel.id == invoice_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        model = self._session.scalars(statement).one_or_none()
+        return self._to_domain(model) if model is not None else None
+
     
     def list_all(self) -> list[Invoice]:
         statement = (
